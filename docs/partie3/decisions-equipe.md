@@ -15,9 +15,14 @@ n'a été modifiée.
 
 ## Intégration des décisions avec la Partie 2 (H5) — état réel et contrat cible
 
+> **Mise à jour (PR #2, fusionnée dans `develop`)** : l'orchestrateur applique le contrat cible
+> ci-dessous (jeton, `decision`, `decided_by`, `Idempotency-Key`, refus enregistrés, aucune
+> proposition perdue sur refus HTTP) ; l'interface envoie `decided_by`. Le tableau garde l'historique
+> des écarts constatés sur la PR #1. Seul le point `PENDING` en mémoire reste ouvert.
+
 Le service catalogue est désormais **sûr par défaut** : une écriture de décision exige un jeton de
-service et une décision explicite. L'orchestrateur actuel (PR #1, non modifié) n'envoie ni l'un ni
-l'autre : en mode sûr, son appel `record_decision` reçoit **401** et rien n'est enregistré (testé).
+service et une décision explicite. L'ancien orchestrateur (PR #1) n'envoyait ni l'un ni
+l'autre : en mode sûr, son appel `record_decision` recevait **401** et rien n'était enregistré.
 Pour la démonstration, `DECISIONS_LEGACY_ORCHESTRATOR=true` accepte son appel en le traçant comme
 client `legacy-unauthenticated` (source `legacy`) avec un décideur « inconnu » : ce mode n'est **pas**
 sûr. Il est restreint à la forme exacte de l'appel actuel (aucun autre champ), ne permet aucune

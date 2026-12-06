@@ -39,7 +39,7 @@ services:
       DATABASE_URL: "postgresql://lso:lso@postgres:5432/lso"
       CURRENCY: MAD
       CATALOG_SERVICE_TOKENS: "orchestrator:${CATALOG_TOKEN_ORCHESTRATOR:?jeton requis}"
-      # DECISIONS_LEGACY_ORCHESTRATOR: "true"   # uniquement tant que la PR #1 n'envoie pas de jeton (non sûr)
+      # L'orchestrateur reçoit la même valeur dans CATALOG_TOKEN (Authorization: Bearer) : mode legacy inutile.
     ports: ["8003:8003"]
     depends_on: { seed: { condition: service_completed_successfully } }
 

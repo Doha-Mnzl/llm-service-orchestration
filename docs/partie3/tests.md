@@ -12,14 +12,14 @@ TEST_DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_test pytest
 
 # Intégration live : pile ISOLÉE (ports 29xxx, base lso_integration_test), puis tests, puis arrêt
 python scripts/partie3_demo.py start --port-base 29000 --database lso_integration_test \
-  --orchestrator-src ../orch --legacy-catalog
+  --orchestrator-src . --legacy-catalog
 LIVE_SERVICES=1 \
 LIVE_SALES_URL=http://127.0.0.1:29001 LIVE_INVENTORY_URL=http://127.0.0.1:29002 \
 LIVE_CATALOG_URL=http://127.0.0.1:29003 LIVE_LEGACY_CATALOG_URL=http://127.0.0.1:29013 \
 LIVE_ORCHESTRATOR_URL=http://127.0.0.1:29010 \
 LIVE_STACK_DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_integration_test \
 LIVE_CATALOG_TOKEN="$(cat "$XDG_RUNTIME_DIR/lso-partie3-demo/29000/catalog_token")" \
-ORCHESTRATOR_SRC=../orch pytest tests/integration
+pytest tests/integration
 python scripts/partie3_demo.py stop --port-base 29000
 ```
 
@@ -50,6 +50,16 @@ Python neuf et un cluster PostgreSQL 16 temporaire sur socket Unix privé.
 L’audit du seed sur la pile live a renvoyé zéro anomalie sur dix contrôles, avec l’empreinte
 `a00387d7594a5ad5`. Les suites FastAPI signalent un avertissement de dépréciation du client
 de test Starlette utilisant `httpx`.
+
+## Exécution du 04/12/2026 après intégration de `develop` (orchestrateur, PR #2)
+
+Les lignes antérieures mentionnant la PR #1 ou la révision `06e5b51` sont conservées comme historique.
+
+| Exécution | Résultat |
+|---|---|
+| Suite complète (`lso_test`), tests de l'orchestrateur compris | **279 PASS, 0 FAIL, 17 SKIP** (intégration live sans `LIVE_SERVICES=1`) |
+| Intégration live (pile isolée 29xxx, orchestrateur du dépôt, catalogue en mode sûr) | **31 PASS, 0 XFAIL** : régression 401 corrigée ; contrat sécurisé de bout en bout (jeton, `decision`, `decided_by`, `Idempotency-Key`, rejeu sans doublon, refus enregistré) |
+| Interface : `decided_by` envoyé, confirmation impossible sans nom, refus HTTP du catalogue ⇒ nouvelle tentative | PASS |
 
 ## Exécution du 22/11/2026 après revue de code
 

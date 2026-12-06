@@ -19,7 +19,7 @@ par le worker Analysis (Partie 1).
 | [guide-demo.md](guide-demo.md) | Comprendre la Partie 3 et la tester soi-même (pile isolée) |
 
 La branche `feature/data-services-interface` cible `develop` pour la revue de la Partie 3.
-La [PR #1](https://github.com/Doha-Mnzl/llm-service-orchestration/pull/1) de l’orchestrateur a été fermée sans fusion. Les essais de compatibilité utilisent sa révision externe `06e5b51`.
+L’orchestrateur (Partie 2) est fusionné dans `develop` ([PR #2](https://github.com/Doha-Mnzl/llm-service-orchestration/pull/2)) : il respecte le contrat sécurisé des décisions (H5) et les essais de compatibilité utilisent le paquet `orchestrator/` du dépôt.
 
 ## Architecture
 
@@ -74,7 +74,7 @@ Règles appliquées dans le code :
 
 | Avec | Ce que la Partie 3 fournit | État réel (21/11/2026) |
 |---|---|---|
-| Orchestrateur (Partie 2, PR #1) | Routes de `docs/api.md` avec les mêmes noms de champs ; champs ajoutés seulement | **Intégré et testé** : 5 outils HTTP + `record_decision` fonctionnent sur les vrais services avec l'exécuteur de Doha |
+| Orchestrateur (Partie 2, PR #2) | Routes de `docs/api.md` avec les mêmes noms de champs ; champs ajoutés seulement | **Intégré et testé** : 5 outils HTTP + `record_decision` fonctionnent sur les vrais services avec l'exécuteur de Doha |
 | Analysis (Partie 1) | Tendances, marges, stocks, candidats fournisseurs (`/catalog/candidates/{id}`) | **Non intégré** : le worker et RabbitMQ n'existent pas encore ; le scénario « retirer / remplacer » s'arrête proprement |
 | Docker Compose (Partie 1) | Dockerfiles par service, proposition Compose | **Non intégré** : `docker-compose.yml` est vide ; images construites et testées localement |
 
@@ -116,21 +116,22 @@ Documentation interactive : http://localhost:8001/docs, :8002/docs, :8003/docs.
 | `AS_OF_DATE` | ventes, stocks | dernière date en base | Date d'analyse (AAAA-MM-JJ) |
 | `DEMAND_WINDOW_DAYS`, `OVERSTOCK_DAYS` | stocks | `30`, `180` | Règles de couverture (D-4) |
 | `CATALOG_SERVICE_TOKENS` | catalogue | vide (toute écriture refusée) | Jetons des clients autorisés à écrire des décisions : `client:jeton,…` |
-| `DECISIONS_LEGACY_ORCHESTRATOR` | catalogue | `false` | `true` : accepte l'orchestrateur actuel sans jeton (démo, **non sûr**) |
+| `DECISIONS_LEGACY_ORCHESTRATOR` | catalogue | `false` | `true` : accepte un appel sans jeton (ancien orchestrateur ; **non sûr**, plus nécessaire) |
+| `DECIDER_NAME` | interface | vide | Nom proposé dans le champ « décideur » (`decided_by`, exigé par l'orchestrateur) |
 | `LEGACY_DECIDED_BY` | catalogue | `inconnu (orchestrateur non authentifié)` | Décideur enregistré en mode legacy (vide ⇒ défaut) |
 | `LEGACY_DEDUP_SECONDS` | catalogue | `60` | Fenêtre de déduplication des reprises legacy (sans clé possible) |
 | `ORCHESTRATOR_URL` | interface | `http://localhost:8000` | Seul point d'action de l'interface |
 | `SALES_URL`, `INVENTORY_URL`, `CATALOG_URL` | interface | `:8001`, `:8002`, `:8003` | Lecture des tableaux de bord |
 | `DASHBOARD_DIRECT_READ` | interface | `true` | `false` : aucun appel direct aux services (D-5) |
 
-### Démonstration de bout en bout avec l'orchestrateur de la PR #1
+### Démonstration de bout en bout avec l'orchestrateur
 
-L'orchestrateur actuel n'envoie pas encore de jeton : pour enregistrer une décision validée avec lui,
-lancer le catalogue en mode de compatibilité **non sûr** (`DECISIONS_LEGACY_ORCHESTRATOR=true`).
+Le catalogue reste en **mode sûr** : l'orchestrateur envoie son jeton (`CATALOG_TOKEN`, la même valeur
+que l'entrée `orchestrator:<jeton>` de `CATALOG_SERVICE_TOKENS`), la décision, `decided_by` (saisi dans
+l'interface) et `Idempotency-Key`.
 
 ```bash
-git worktree add --detach ../orch 06e5b51      # copie de lecture, sans rien modifier
-cd ../orch && USE_MOCK_SERVICES=false LLM_PROVIDER=fake \
+USE_MOCK_SERVICES=false LLM_PROVIDER=fake CATALOG_TOKEN=<jeton de l'orchestrateur> \
   uvicorn orchestrator.main:app --port 8000
 ```
 
@@ -141,13 +142,13 @@ Questions qui fonctionnent sur les vrais services : « Quels produits sont en ru
 ## Limites connues
 
 1. Scénario « retirer / remplacer » non démontrable sur les vrais services avant le worker Analysis.
-2. Avec l'orchestrateur actuel, un **refus** n'est pas transmis au catalogue, l'**auteur** n'est pas
-   connu et aucun jeton n'est envoyé : en mode sûr, ses validations sont refusées (401). Le contrat
-   cible est décrit dans [decisions-equipe.md](decisions-equipe.md) (H5).
+2. Contrat H5 appliqué par l'orchestrateur : jeton, `decision` (validations **et** refus), `decided_by`
+   déclaré dans l'interface, `Idempotency-Key = action_id` stable à chaque reprise
+   ([decisions-equipe.md](decisions-equipe.md)).
 3. Les propositions en attente vivent dans la mémoire de l'orchestrateur : elles sont perdues à son
-   redémarrage. À la révision `06e5b51`, un refus HTTP 401 du catalogue entraîne aussi une réponse HTTP 500 de l’orchestrateur et la perte de la proposition.
-4. Idempotence : garantie quand une clé `Idempotency-Key` est fournie (tous les champs comparés) ;
-   l'orchestrateur actuel n'en envoie pas, et son exécuteur rejoue un POST après un délai dépassé.
+   redémarrage. Un refus HTTP du catalogue (401, 404, 409, 422) les laisse en attente, sans erreur 500.
+4. Idempotence : garantie par la clé `Idempotency-Key` (tous les champs comparés), envoyée par
+   l'orchestrateur pour chaque décision.
 5. Montants en DH par hypothèse (D-1), configurables ; schéma indépendant de la devise.
 6. Authentification de **service** seulement (jetons) : l'auteur humain (`decided_by`) reste déclaratif ;
    les lectures `GET` ne sont pas authentifiées (réseau interne supposé).

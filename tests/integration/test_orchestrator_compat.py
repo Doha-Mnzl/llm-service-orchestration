@@ -5,8 +5,8 @@ LIVE_SERVICES=1, LIVE_SALES_URL, LIVE_INVENTORY_URL, LIVE_CATALOG_URL (catalogue
 LIVE_STACK_DATABASE_URL (base de la pile, nom contenant « test ») ; les tests de chat via l'API HTTP de
 l'orchestrateur sont en LECTURE seule ; les écritures passent par son exécuteur, dont la cible est prouvée ; facultatif : LIVE_CATALOG_TOKEN,
 LIVE_LEGACY_CATALOG_URL (catalogue avec DECISIONS_LEGACY_ORCHESTRATOR=true), LIVE_ORCHESTRATOR_URL
-(orchestrateur PR #1, USE_MOCK_SERVICES=false LLM_PROVIDER=fake), ORCHESTRATOR_SRC (paquet
-`orchestrator` de la PR #1, réutilisé SANS modification). Les ports de la démo existante et
+(orchestrateur, USE_MOCK_SERVICES=false LLM_PROVIDER=fake), ORCHESTRATOR_SRC (autre copie du paquet
+`orchestrator` ; par défaut, celui du dépôt, réutilisé SANS modification). Les ports de la démo existante et
 `lso_dev` sont refusés ; une preuve canari vérifie la base réellement utilisée avant toute écriture.
 """
 
@@ -33,9 +33,8 @@ def live():
 
 @pytest.fixture(scope="module")
 def orch(live):
-    if not live["ORCHESTRATOR_SRC"]:
-        pytest.skip("ORCHESTRATOR_SRC requis (paquet orchestrator de la PR #1)")
-    sys.path.insert(0, live["ORCHESTRATOR_SRC"])
+    if live["ORCHESTRATOR_SRC"]:  # sinon : le paquet orchestrator du dépôt (fusionné depuis develop)
+        sys.path.insert(0, live["ORCHESTRATOR_SRC"])
     from orchestrator import executor, mock_services, tools
     from orchestrator.config import settings
     settings.use_mock_services = False
@@ -130,8 +129,8 @@ DECISION_ARGS = dict(product_id="P005", action="replace", replacement_id="S104",
                      reason="Test d'intégration : ventes en forte baisse")
 
 
-def test_secure_catalog_rejects_current_orchestrator_call(orch):
-    """H5 : l'orchestrateur actuel n'envoie ni jeton ni décision explicite ⇒ 401, rien n'est enregistré."""
+def test_secure_catalog_rejects_a_write_without_token(orch):
+    """H5 : un appel direct de l'exécuteur, sans jeton ni décision humaine ⇒ 401, rien n'est enregistré."""
     executor, _, tools = orch
     tool = tools.TOOLS["record_decision"]
     with pytest.raises(httpx.HTTPStatusError) as e:
@@ -173,23 +172,56 @@ def test_target_contract_network_retry_creates_one_decision(live):
     assert no_key.status_code == 400
 
 
-@pytest.mark.xfail(strict=True, reason="PR #1 (Doha) : agent.decide() ne restaure l'action que sur "
-                   "ServiceUnavailable ; un refus HTTP du catalogue (401) donne un 500 et la proposition disparaît. "
-                   "Contrat cible : docs/partie3/decisions-equipe.md. Ce test passera (XPASS ⇒ à réactiver) "
-                   "quand la PR #1 sera corrigée.")
 def test_rejected_catalog_write_keeps_the_proposal_pending(orch, live):
-    """Régression reproduite par Codex, à la frontière /actions/{id}/decision de l'orchestrateur (en mémoire)."""
+    """Régression reproduite par Codex (corrigée dans develop) : un refus HTTP du catalogue (401, jeton absent)
+    n'est ni une erreur 500 ni une perte de la proposition, à la frontière /actions/{id}/decision."""
     from fastapi.testclient import TestClient
     from orchestrator import agent, main
+    from orchestrator.config import settings
     action = agent.PendingAction(action_id="regression401", tool="record_decision", args=dict(DECISION_ARGS))
     agent.PENDING[action.action_id] = action
+    token, settings.catalog_token = settings.catalog_token, ""  # jeton absent ⇒ 401 du catalogue en mode sûr
     try:
         r = TestClient(main.app, raise_server_exceptions=False).post(
-            f"/actions/{action.action_id}/decision", json={"approved": True})
-        assert r.status_code != 500, "refus du catalogue transformé en erreur interne"
+            f"/actions/{action.action_id}/decision", json={"approved": True, "decided_by": "manal"})
+        assert r.status_code == 200, "refus du catalogue transformé en erreur interne"
+        assert r.json()["status"] == "failed" and r.json()["catalog_status"] == 401
         assert action.action_id in agent.PENDING, "proposition perdue après le refus du catalogue"
     finally:
+        settings.catalog_token = token
         agent.PENDING.pop(action.action_id, None)
+
+
+def test_orchestrator_decision_uses_the_secure_contract(orch, live):
+    """Bout en bout en mémoire : décision humaine ⇒ jeton, decision, decided_by et Idempotency-Key = action_id ;
+    une reprise de la même action ne crée pas de doublon, et un refus est lui aussi enregistré."""
+    if not live["LIVE_CATALOG_TOKEN"]:
+        pytest.skip("LIVE_CATALOG_TOKEN requis")
+    from fastapi.testclient import TestClient
+    from orchestrator import agent, main
+    from orchestrator.config import settings
+    run = uuid.uuid4().hex[:6]
+    token, settings.catalog_token = settings.catalog_token, live["LIVE_CATALOG_TOKEN"]
+    api = TestClient(main.app, raise_server_exceptions=False)
+    try:
+        approved_id, refused_id = f"ok{run}", f"no{run}"
+        agent.PENDING[approved_id] = agent.PendingAction(action_id=approved_id, tool="record_decision",
+                                                         args=dict(DECISION_ARGS))
+        first = api.post(f"/actions/{approved_id}/decision", json={"approved": True, "decided_by": "doha"}).json()
+        agent.PENDING[approved_id] = agent.PendingAction(action_id=approved_id, tool="record_decision",
+                                                         args=dict(DECISION_ARGS))  # même action rejouée
+        replay = api.post(f"/actions/{approved_id}/decision", json={"approved": True, "decided_by": "doha"}).json()
+        agent.PENDING[refused_id] = agent.PendingAction(action_id=refused_id, tool="record_decision",
+                                                        args=dict(DECISION_ARGS))
+        refused = api.post(f"/actions/{refused_id}/decision", json={"approved": False, "decided_by": "manal"}).json()
+    finally:
+        settings.catalog_token = token
+        agent.PENDING.pop(approved_id, None)
+        agent.PENDING.pop(refused_id, None)
+    assert first["status"] == "executed" and first["result"]["decision_status"] == "approved"
+    assert first["result"]["decided_by"] == "doha" and first["result"]["idempotency_key"] == approved_id
+    assert replay["result"]["decision_id"] == first["result"]["decision_id"]
+    assert refused["status"] == "refused" and refused["result"]["decision_status"] == "refused"
 
 
 def test_unknown_product_is_a_business_error_not_an_outage(orch):

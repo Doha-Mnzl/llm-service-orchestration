@@ -1,6 +1,6 @@
 """Pile de démonstration ISOLÉE de la Partie 3 (Windows, macOS, Linux).
 
-    python scripts/partie3_demo.py start --orchestrator-src ../orch
+    python scripts/partie3_demo.py start --orchestrator-src .
     python scripts/partie3_demo.py status
     python scripts/partie3_demo.py stop
     python scripts/partie3_demo.py stop-service inventory    # panne simulée d'un service
@@ -16,7 +16,7 @@ Sécurité :
   vérifié, liens symboliques refusés ; fichiers en 600 créés sans suivre de lien).
   --legacy-catalog ajoute un catalogue en mode NON SÛR
   (port base+13), réservé aux tests d'intégration ;
-- l'orchestrateur (PR #1, Doha) est lancé tel quel depuis --orchestrator-src, sans modification :
+- l'orchestrateur (Partie 2, Doha) est lancé tel quel depuis --orchestrator-src, sans modification :
   instance « réelle » (services de la pile, port base+10) et instance « mock » (base+11).
 
 Ports (base 28000) : ventes 28001, stocks 28002, catalogue 28003, orchestrateur 28010, orchestrateur
@@ -136,12 +136,17 @@ def db_name(conninfo: str) -> str:
     return conninfo_to_dict(conninfo).get("dbname", "?")
 
 
-def service_env(db: str, token: str | None = None, legacy: bool = False) -> dict:
+def service_env(db: str, token: str | None = None, legacy: bool = False,
+                orchestrator_token: str | None = None) -> dict:
     """Environnement EXPLICITE d'un service : aucune variable du shell (base, mode legacy, jetons) ne
-    peut le détourner vers une autre base ou un mode non sûr."""
+    peut le détourner vers une autre base ou un mode non sûr. Un jeton distinct par client autorisé :
+    « demo » (essais manuels) et « orchestrator » (décisions validées dans l'interface)."""
+    tokens = [f"demo:{token}"] if token else []
+    if orchestrator_token:
+        tokens.append(f"orchestrator:{orchestrator_token}")
     env = {"DATABASE_URL": db, "SALES_DATABASE_URL": db, "INVENTORY_DATABASE_URL": db, "CATALOG_DATABASE_URL": db,
            "DECISIONS_LEGACY_ORCHESTRATOR": "true" if legacy else "false",
-           "CATALOG_SERVICE_TOKENS": f"demo:{token}" if token else "", "PYTHONDONTWRITEBYTECODE": "1"}
+           "CATALOG_SERVICE_TOKENS": ",".join(tokens), "PYTHONDONTWRITEBYTECODE": "1"}
     return env
 
 
@@ -216,6 +221,7 @@ def start(a) -> None:
                 sys.exit(f"{name} : port {p[name]} indisponible ({exc}).")
     db = prepare_database(a.pg_url, a.database)
     token = secrets.token_urlsafe(32)
+    orch_token = secrets.token_urlsafe(32)  # orchestrateur réel (CATALOG_TOKEN) ; écrit seulement dans pids.json (600), pour la relance
     token_file = rd / "catalog_token"
     write_private(token_file, token, exclusive=True)
 
@@ -230,7 +236,7 @@ def start(a) -> None:
         children["inventory"] = _spawn("inventory", [*uv, "services.inventory.main:app", "--port", str(p["inventory"])],
                                        service_env(db), ROOT, logs)
         children["catalog"] = _spawn("catalog", [*uv, "services.catalog.main:app", "--port", str(p["catalog"])],
-                                     service_env(db, token), ROOT, logs)
+                                     service_env(db, token, orchestrator_token=orch_token), ROOT, logs)
         if a.legacy_catalog:
             children["catalog_legacy"] = _spawn("catalog_legacy", [*uv, "services.catalog.main:app", "--port",
                                                                    str(p["catalog_legacy"])],
@@ -238,7 +244,8 @@ def start(a) -> None:
         if orch:
             children["orchestrator"] = _spawn("orchestrator", [*uv, "orchestrator.main:app", "--port",
                                                                str(p["orchestrator"])],
-                                          {"USE_MOCK_SERVICES": "false", "LLM_PROVIDER": "fake", **services}, orch, logs)
+                                          {"USE_MOCK_SERVICES": "false", "LLM_PROVIDER": "fake", **services,
+                                           "CATALOG_TOKEN": orch_token}, orch, logs)
             children["orchestrator_mock"] = _spawn("orchestrator_mock", [*uv, "orchestrator.main:app", "--port",
                                                                          str(p["orchestrator_mock"])],
                                                {"USE_MOCK_SERVICES": "true", "LLM_PROVIDER": "fake"}, orch, logs)
@@ -356,7 +363,7 @@ def main() -> None:
     p.add_argument("--port-base", type=int, default=28000)
     p.add_argument("--pg-url", default="postgresql://lso:lso@localhost:5433", help="serveur PostgreSQL, sans base")
     p.add_argument("--database", default="lso_demo_test")
-    p.add_argument("--orchestrator-src", help="dossier de la branche feature/orchestrator (PR #1)")
+    p.add_argument("--orchestrator-src", help="dossier contenant orchestrator/ (« . » : celui du dépôt)")
     p.add_argument("--legacy-catalog", action="store_true", help="ajoute un catalogue en mode NON SÛR (tests)")
     a = p.parse_args()
     if a.action in ("stop-service", "start-service") and not a.service:

@@ -205,3 +205,9 @@ def test_occupied_port_refused_before_database_setup(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="sales : port 27701 indisponible"):
         demo.start(args)
     assert not (demo.run_dir(args.port_base) / "pids.json").exists()
+
+
+def test_orchestrator_gets_its_own_catalog_token():
+    """Décisions de l'interface : le catalogue en mode sûr reconnaît l'orchestrateur avec un jeton distinct."""
+    env = demo.service_env("dbname=lso_demo_test", token="d" * 32, orchestrator_token="o" * 32)
+    assert env["CATALOG_SERVICE_TOKENS"] == "demo:" + "d" * 32 + ",orchestrator:" + "o" * 32

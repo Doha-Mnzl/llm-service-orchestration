@@ -122,9 +122,14 @@ def decision_card(action: dict, key: str) -> None:
         else:
             st.warning("Confirmer la validation de cette proposition ?" if pending
                        else "Confirmer le refus de cette proposition ?")
+            decider = st.text_input("Votre nom (décideur)", key=f"decider_{key}", max_chars=100,
+                                    value=st.session_state.get("decider_name") or settings.default_decider).strip()
+            if not decider:
+                st.caption("Indiquez votre nom pour confirmer : il est enregistré avec la décision.")
             c1, c2, _ = st.columns([1, 1, 3])
-            if c1.button("Confirmer", key=f"confirm_btn_{key}", type="primary"):
-                results[aid] = {**_decide(aid, pending, args), "action": action}  # gardée pour l'affichage
+            if c1.button("Confirmer", key=f"confirm_btn_{key}", type="primary", disabled=not decider):
+                st.session_state["decider_name"] = decider  # repris pour les décisions suivantes
+                results[aid] = {**_decide(aid, pending, decider, args), "action": action}  # gardée pour l'affichage
                 st.session_state.pop(f"confirm_{key}", None)
                 st.rerun()
             if c2.button("Annuler", key=f"cancel_{key}"):
@@ -163,9 +168,9 @@ def _verify_in_catalog(decision_id, args: dict) -> bool:
         return False
 
 
-def _decide(action_id: str, approved: bool, args: dict | None = None) -> dict:
+def _decide(action_id: str, approved: bool, decided_by: str, args: dict | None = None) -> dict:
     try:
-        res = orchestrator.decide(action_id, approved)
+        res = orchestrator.decide(action_id, approved, decided_by)
     except Unavailable as e:
         return {"status": "unknown", "outcome": UNCERTAIN, "detail": e.detail}
     except ApiError as e:
@@ -183,7 +188,9 @@ def _decide(action_id: str, approved: bool, args: dict | None = None) -> dict:
         return {**res, "status": "executed_unverified", "outcome": UNCERTAIN, "execution_mode_mock": mode}
     if status == "refused":
         return {**res, "outcome": FINAL}
-    return {**res, "outcome": UNCERTAIN}  # « failed » : l'écriture a pu aboutir avant l'erreur
+    if status == "failed" and res.get("catalog_status"):  # refus HTTP du catalogue : rien n'a été écrit,
+        return {**res, "status": "rejected", "outcome": RETRYABLE}  # la proposition reste en attente
+    return {**res, "outcome": UNCERTAIN}  # « failed » sans réponse du catalogue : l'écriture a pu aboutir
 
 
 def _recheck(action_id: str, previous: dict) -> dict | None:

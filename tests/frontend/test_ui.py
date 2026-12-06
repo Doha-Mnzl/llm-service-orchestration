@@ -133,6 +133,7 @@ def backend(monkeypatch):
     monkeypatch.setattr(settings, "orchestrator_url", "http://orch")
     monkeypatch.setattr(settings, "service_urls", {s: f"http://{s}" for s in ("sales", "inventory", "catalog")})
     monkeypatch.setattr(settings, "direct_read", True)
+    monkeypatch.setattr(settings, "default_decider", "manal")  # champ « décideur » prérempli
     return fake
 
 
@@ -176,7 +177,7 @@ def test_validation_requires_confirmation_and_goes_through_orchestrator(backend)
     at.button(key="confirm_btn_1_ab12cd34").click().run()
     calls = [r for r in backend.sent("orch", "POST") if "decision" in r.url.path]
     assert len(calls) == 1 and calls[0].url.path == "/actions/ab12cd34/decision"
-    assert json.loads(calls[0].content) == {"approved": True}
+    assert json.loads(calls[0].content) == {"approved": True, "decided_by": "manal"}
     assert "vérifiée dans le catalogue (n° 7)" in texts(at)
     assert not [b for b in at.button if b.key == "approve_1_ab12cd34"]  # plus de double décision
 
@@ -292,7 +293,7 @@ def test_refusal_message_does_not_claim_an_archive(backend):
 def test_decision_timeout_covers_orchestrator_retries(backend, monkeypatch):
     """L'orchestrateur peut réessayer l'écriture (3 × 5 s) : l'interface ne doit pas conclure trop tôt."""
     monkeypatch.setattr(settings, "decision_timeout", 42.0, raising=False)
-    client.orchestrator.decide("ab12cd34", True)
+    client.orchestrator.decide("ab12cd34", True, "manal")
     call = [r for r in backend.sent("orch", "POST") if "decision" in r.url.path][0]
     assert call.extensions["timeout"]["read"] == 42.0
     assert settings.http_timeout < 30 <= type(settings)().decision_timeout
@@ -513,7 +514,7 @@ def test_refusal_flow(backend):
     at.button(key="refuse_1_ab12cd34").click().run()
     at.button(key="confirm_btn_1_ab12cd34").click().run()
     call = [r for r in backend.sent("orch", "POST") if "decision" in r.url.path][0]
-    assert json.loads(call.content) == {"approved": False}
+    assert json.loads(call.content) == {"approved": False, "decided_by": "manal"}
     assert "Proposition refusée" in texts(at)
 
 
@@ -627,3 +628,46 @@ def test_frontend_code_has_no_llm_provider_access():
     for forbidden in ("groq.com", "api.openai", "anthropic", "11434", "GROQ_API_KEY"):
         assert forbidden not in src
     assert [m for m in vars(client.Services) if not m.startswith("_")] == ["LABELS", "get", "health"]
+
+
+def test_decision_sends_the_declared_decider(backend):
+    """Contrat de l'orchestrateur : chaque décision porte decided_by, le nom saisi dans l'interface."""
+    import json
+    at = app()
+    at.chat_input[0].set_value("Quels produits retirer ?").run()
+    at.button(key="approve_1_ab12cd34").click().run()
+    at.text_input(key="decider_1_ab12cd34").set_value("  Doha  ").run()
+    at.button(key="confirm_btn_1_ab12cd34").click().run()
+    call = [r for r in backend.sent("orch", "POST") if "decision" in r.url.path][0]
+    assert json.loads(call.content) == {"approved": True, "decided_by": "Doha"}
+
+
+def test_decision_cannot_be_confirmed_without_a_decider(backend, monkeypatch):
+    monkeypatch.setattr(settings, "default_decider", "")
+    at = app()
+    at.chat_input[0].set_value("Quels produits retirer ?").run()
+    at.button(key="refuse_1_ab12cd34").click().run()
+    assert at.button(key="confirm_btn_1_ab12cd34").disabled
+    assert "Indiquez votre nom" in " ".join(c.value for c in at.caption)
+    assert not [r for r in backend.sent("orch", "POST") if "decision" in r.url.path]
+
+
+def test_catalog_http_refusal_is_retryable_not_uncertain(backend):
+    """L'orchestrateur garde la proposition quand le catalogue refuse (401…) : rien n'a été écrit."""
+    backend.decision = {"status": "failed", "catalog_status": 401,
+                        "detail": "Le catalogue a refusé l'écriture (HTTP 401) : jeton absent"}
+    at = app()
+    at.chat_input[0].set_value("Quels produits retirer ?").run()
+    _validate(at)
+    assert not any("Résultat incertain" in w.value for w in at.warning)
+    assert "HTTP 401" in texts(at)
+
+
+def test_decider_name_is_reused_for_the_next_decision(backend, monkeypatch):
+    monkeypatch.setattr(settings, "default_decider", "")
+    at = app()
+    at.chat_input[0].set_value("Quels produits retirer ?").run()
+    at.button(key="approve_1_ab12cd34").click().run()
+    at.text_input(key="decider_1_ab12cd34").set_value("Zakaria").run()
+    at.button(key="confirm_btn_1_ab12cd34").click().run()
+    assert at.session_state["decider_name"] == "Zakaria"

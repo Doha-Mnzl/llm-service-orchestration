@@ -1,7 +1,7 @@
 # Comprendre et tester la Partie 3
 
 Guide pour comprendre ce que fait la Partie 3 et la tester soi-même sur une pile **isolée** (base
-`lso_demo_test`, jamais `lso_dev`). L’orchestrateur de référence est la révision externe `06e5b51` de la PR #1, fermée sans fusion.
+`lso_demo_test`, jamais `lso_dev`). L’orchestrateur de référence est le paquet `orchestrator/` du dépôt (PR #2, fusionnée dans `develop`).
 
 ## 1. Les composants et leur rôle
 
@@ -13,7 +13,7 @@ Guide pour comprendre ce que fait la Partie 3 et la tester soi-même sur une pil
 | Service stocks | Physique, réservé, disponible, couverture, alertes, ruptures | onglets d'alertes |
 | Service catalogue | Produits, fournisseurs, **décisions humaines** sécurisées et auditées | page Décisions |
 | Interface Streamlit | Chat, tableau de bord, décisions, état du système. Elle **n'écrit jamais** directement dans les services | navigation latérale |
-| Orchestrateur (Doha, PR #1, non modifié) | Reçoit la question, laisse le LLM choisir les outils, contrôle et appelle les services | trace des appels |
+| Orchestrateur (Doha, PR #2, non modifié) | Reçoit la question, laisse le LLM choisir les outils, contrôle et appelle les services | trace des appels |
 
 ## 2. Le trajet d'une question
 
@@ -86,8 +86,7 @@ persistées de la démo ont été enregistrées par le
 
 ```bash
 cd llm-service-orchestration && source .venv/bin/activate
-git worktree add --detach ../orch 06e5b51          # une fois : copie de lecture de la PR #1
-python scripts/partie3_demo.py start --orchestrator-src ../orch
+python scripts/partie3_demo.py start --orchestrator-src .   # orchestrateur du dépôt
 python scripts/partie3_demo.py status
 python scripts/partie3_demo.py stop-service inventory           # panne simulée
 python scripts/partie3_demo.py start-service inventory          # rétablissement

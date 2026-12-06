@@ -61,9 +61,10 @@ class Orchestrator:
     def pending_actions(self) -> list[dict]:
         return self._call("GET", "/actions/pending")
 
-    def decide(self, action_id: str, approved: bool) -> dict:
+    def decide(self, action_id: str, approved: bool, decided_by: str) -> dict:
+        """decided_by : nom déclaré par le responsable dans l'interface (contrat de l'orchestrateur)."""
         return self._call("POST", f"/actions/{action_id}/decision", timeout=settings.decision_timeout,
-                          json={"approved": approved})
+                          json={"approved": approved, "decided_by": decided_by})
 
     def health(self) -> dict:
         return self._call("GET", "/health")
