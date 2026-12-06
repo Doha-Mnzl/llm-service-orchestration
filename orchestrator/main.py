@@ -5,11 +5,13 @@ Lancer depuis la racine du dépôt :
 Puis ouvrir http://127.0.0.1:8000/docs
 """
 
+import asyncio
+
 import httpx
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from orchestrator import agent
+from orchestrator import agent, rpc
 from orchestrator.config import settings
 from orchestrator.tools import TOOLS
 
@@ -73,5 +75,15 @@ async def services_health():
                 out[name] = "up" if r.status_code == 200 else f"error {r.status_code}"
             except httpx.HTTPError:
                 out[name] = "down"
-    out["analysis"] = "unknown (RabbitMQ)"
+    out["analysis"] = await _analysis_health()
     return out
+
+
+async def _analysis_health() -> str:
+    """Workers abonnés aux files d'analyse : « up (2 workers) », « no worker » ou « down »."""
+    try:
+        counts = [await asyncio.wait_for(rpc.client.consumers(q), timeout=3) for q in rpc.EXPECTED_FIELD]
+    except Exception:  # RabbitMQ injoignable : on le signale sans faire échouer la route
+        return "down (RabbitMQ)"
+    workers = min(counts)
+    return f"up ({workers} worker{'s' if workers > 1 else ''})" if workers else "no worker"

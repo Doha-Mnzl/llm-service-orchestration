@@ -45,6 +45,8 @@ class Settings:
 
         # --- Contrôle et fiabilité ---
         self.http_timeout = float(os.getenv("HTTP_TIMEOUT", "5"))
+        # Une analyse appelle plusieurs services REST : délai plus long pour chaque tâche RabbitMQ.
+        self.analysis_timeout = float(os.getenv("ANALYSIS_TIMEOUT", "15"))
         self.max_retries = int(os.getenv("MAX_RETRIES", "2"))
         self.max_tool_calls = int(os.getenv("MAX_TOOL_CALLS", "15"))
         self.max_llm_steps = int(os.getenv("MAX_LLM_STEPS", "15"))
