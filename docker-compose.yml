@@ -1,16 +1,2 @@
-
-services:
-  analysis:
-    build:
-      context: .
-      dockerfile: services/analysis/Dockerfile
-    container_name: analysis_worker
-    restart: unless-stopped
-    environment:
-      ANALYSIS_DATABASE_URL: postgresql+psycopg2://analysis_user:analysis_pass@host.docker.internal:5432/analysis_db
-      RABBITMQ_HOST: host.docker.internal
-      RABBITMQ_PORT: "18081"
-      SALES_URL: http://host.docker.internal:8001
-      INVENTORY_URL: http://host.docker.internal:8002
-      CATALOG_URL: http://host.docker.internal:8003
-      HTTP_TIMEOUT: "5"
+# Déploiement de tous les services (à compléter)
+# Deployment of all services (to be completed)
