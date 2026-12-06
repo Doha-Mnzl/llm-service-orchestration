@@ -83,6 +83,10 @@ L'orchestrateur publie une tâche et attend la réponse (modèle RPC : `reply_to
 | `analysis.underperforming` | `{"period_months": 1, "top_n": 5}` | `{"period_months": 1, "items": [{"product_id", "name", "category", "trend_6m", "margin_rate", "score"}]}` |
 | `analysis.replacements` | `{"product_id": "P005", "max_results": 3}` | `{"product_id": "P005", "candidates": [{"supplier_product_id", "name", "category", "price"}]}` |
 
+Côté orchestrateur, c'est implémenté dans `orchestrator/rpc.py` : tâches persistantes avec `expiration`
+= `ANALYSIS_TIMEOUT` (15 s), 2 reprises si pas de réponse, arrêt immédiat si le worker répond
+`{"status": "error", "message": …}` ou une réponse sans `items` / `candidates`.
+
 Points à décider ensemble :
 - le worker lit-il directement PostgreSQL (schémas ventes/stocks/catalogue) ou appelle-t-il les services REST ?
 - files durables + `ack` manuel après traitement, pour que l'autre worker reprenne la tâche si un worker tombe ;
