@@ -12,8 +12,9 @@ async def find_underperforming_products(
     top_n: int = 5
 ) -> dict:
     """
-    Identify products with declining sales performance
-    and save the analysis results in PostgreSQL.
+    Identify products with declining sales performance,
+    calculate a temporary performance score,
+    and save analysis results in PostgreSQL.
     """
 
     # 1. Validate input parameters
@@ -32,14 +33,16 @@ async def find_underperforming_products(
     sales_items = sales_data.get("items", [])
 
     if not isinstance(sales_items, list):
-        raise ValueError("Invalid response from Sales service: items must be a list")
+        raise ValueError(
+            "Invalid response from Sales service: items must be a list"
+        )
 
-    # 3. Retrieve stock data
-    product_ids = [
+    # 3. Retrieve stock data (maximum 50 IDs per request)
+    product_ids = list(dict.fromkeys(
         item["product_id"]
         for item in sales_items
         if isinstance(item, dict) and item.get("product_id")
-    ]
+    ))
 
     stock_by_product = {}
 
@@ -52,7 +55,10 @@ async def find_underperforming_products(
         stock_items = stock_data.get("items", [])
 
         if not isinstance(stock_items, list):
-            raise ValueError("Invalid response from Inventory service: items must be a list")
+            raise ValueError(
+                "Invalid response from Inventory service: "
+                "items must be a list"
+            )
 
         stock_by_product = {
             item["product_id"]: item
@@ -60,7 +66,7 @@ async def find_underperforming_products(
             if isinstance(item, dict) and item.get("product_id")
         }
 
-    # 4. Identify underperforming products
+    # 4. Identify underperforming products and calculate score
     underperforming = []
 
     for product in sales_items:
@@ -85,6 +91,12 @@ async def find_underperforming_products(
 
             stock = stock_by_product.get(product_id, {})
 
+            # Temporary performance score (0 to 100)
+            score = min(
+                100,
+                max(0, 50 - (0.5 * trend) - (0.5 * revenue_change))
+            )
+
             underperforming.append({
                 "product_id": product_id,
                 "name": product.get("name"),
@@ -94,6 +106,7 @@ async def find_underperforming_products(
                 "margin_rate": product.get("margin_rate"),
                 "trend_6m": trend,
                 "revenue_change": revenue_change,
+                "score": round(score, 2),
                 "stock": {
                     "quantity": stock.get("quantity"),
                     "available": stock.get("available"),
@@ -129,7 +142,8 @@ async def find_underperforming_products(
                             f"Underperforming product: "
                             f"{product.get('name') or product['product_id']}. "
                             f"Sales trend: {product['trend_6m']}. "
-                            f"Revenue change: {product['revenue_change']}."
+                            f"Revenue change: {product['revenue_change']}. "
+                            f"Performance score: {product['score']}."
                         ),
                     },
                 )

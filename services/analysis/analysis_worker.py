@@ -7,11 +7,14 @@ import traceback
 import asyncio
 
 from services.analysis.analyzer import find_underperforming_products
+from services.analysis.clients import get_replacement_candidates
 
 
 # RabbitMQ configuration
-RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
-RABBITMQ_PORT = int(os.getenv("RABBITMQ_PORT", "18081"))
+RABBITMQ_URL = os.getenv(
+    "RABBITMQ_URL",
+    "amqp://guest:guest@localhost:5672/"
+)
 
 QUEUES = [
     "analysis.underperforming",
@@ -20,9 +23,7 @@ QUEUES = [
 
 
 def process_message(queue_name, body):
-    """
-    Process analysis requests received through RabbitMQ.
-    """
+    """Process analysis requests received through RabbitMQ."""
 
     try:
         message = json.loads(body.decode("utf-8"))
@@ -38,14 +39,10 @@ def process_message(queue_name, body):
             top_n = message.get("top_n", 5)
 
             if type(period_months) is not int or not 1 <= period_months <= 24:
-                raise ValueError(
-                    "period_months must be between 1 and 24"
-                )
+                raise ValueError("period_months must be between 1 and 24")
 
             if type(top_n) is not int or not 1 <= top_n <= 50:
-                raise ValueError(
-                    "top_n must be between 1 and 50"
-                )
+                raise ValueError("top_n must be between 1 and 50")
 
             print("Starting underperforming products analysis...")
 
@@ -57,7 +54,6 @@ def process_message(queue_name, body):
             )
 
             print("Analysis completed successfully!")
-
             return result
 
         # 2. Find replacement products
@@ -74,19 +70,39 @@ def process_message(queue_name, body):
                 )
 
             if type(max_results) is not int or not 1 <= max_results <= 10:
-                raise ValueError(
-                    "max_results must be between 1 and 10"
+                raise ValueError("max_results must be between 1 and 10")
+
+            print(f"Searching replacement candidates for {product_id}...")
+
+            catalog_response = asyncio.run(
+                get_replacement_candidates(
+                    product_id=product_id,
+                    limit=max_results
                 )
+            )
+
+            if not isinstance(catalog_response, dict):
+                raise ValueError("Invalid response from Catalog API")
+
+            candidates = catalog_response.get("candidates", [])
+
+            if not isinstance(candidates, list):
+                raise ValueError("Invalid candidates format from Catalog API")
+
+            print(f"Found {len(candidates)} replacement candidates.")
 
             return {
-                "status": "pending_data_integration",
-                "operation": "find_replacements",
-                "message": (
-                    "Catalog API integration is required to find "
-                    "replacement products."
-                ),
                 "product_id": product_id,
-                "max_results": max_results
+                "candidates": [
+                    {
+                        "supplier_product_id": candidate.get("supplier_product_id"),
+                        "name": candidate.get("name"),
+                        "category": candidate.get("category"),
+                        "price": candidate.get("price")
+                    }
+                    for candidate in candidates
+                    if isinstance(candidate, dict)
+                ]
             }
 
         else:
@@ -106,13 +122,7 @@ def process_message(queue_name, body):
 def start_worker():
 
     connection = pika.BlockingConnection(
-        pika.ConnectionParameters(
-            host=RABBITMQ_HOST,
-            port=RABBITMQ_PORT,
-            credentials=pika.PlainCredentials("guest", "guest"),
-            heartbeat=60,
-            blocked_connection_timeout=30
-        )
+        pika.URLParameters(RABBITMQ_URL)
     )
 
     channel = connection.channel()
@@ -124,10 +134,7 @@ def start_worker():
         )
 
     print("Analysis Worker is running!")
-    print(
-        f"Connected to RabbitMQ at "
-        f"{RABBITMQ_HOST}:{RABBITMQ_PORT}"
-    )
+    print(f"Connected to RabbitMQ using {RABBITMQ_URL.split('@')[-1]}")
     print("Listening to:")
 
     for queue_name in QUEUES:
@@ -156,9 +163,7 @@ def start_worker():
                 print("RPC response sent!")
 
             else:
-                print(
-                    "Warning: RPC reply information is missing."
-                )
+                print("Warning: RPC reply information is missing.")
 
             ch.basic_ack(
                 delivery_tag=method.delivery_tag
@@ -203,12 +208,6 @@ if __name__ == "__main__":
         print("\nAnalysis Worker stopped.")
 
     except Exception as error:
-        print(
-            "\nWorker error type:",
-            type(error).__name__
-        )
-        print(
-            "Worker error details:",
-            repr(error)
-        )
+        print("\nWorker error type:", type(error).__name__)
+        print("Worker error details:", repr(error))
         traceback.print_exc()
