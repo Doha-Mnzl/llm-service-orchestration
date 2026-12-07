@@ -1,5 +1,14 @@
-"""Jeu de référence minimal : 5 produits du magasin, 4 références fournisseurs, 2 fournisseurs
-et leurs stocks (résultats calculés À LA MAIN, date d'analyse : 2026-06-30).
+"""Jeu de référence minimal, aux résultats calculés À LA MAIN (date d'analyse : 2026-06-30).
+
+Ventes P101 (prix 100, coût 60 sauf promo du 20/06 à 80) :
+    janv. 20 · févr. 20 · mars 20 · avr. 10 · mai 5 · juin 10 + 2 (promo)
+    juin : unités 12, CA 1000 + 160 = 1160, marge 400 + 40 = 440, taux 440/1160 = 0,3793
+    mai  : CA 500  ⇒ évolution du CA = (1160 − 500) / 500 = 1,32
+    tendance 6 mois = (10+5+12 − (20+20+20)) / 60 = −0,55
+Ventes P102 : 01/02 3 × 50 (coût 45) et 05/06 3 × 50 ⇒ juin CA 150, marge 15, taux 0,10 ;
+    tendance 6 mois = (3 − 3) / 3 = 0,0 (les 3 derniers mois égalent les 3 précédents).
+Ventes P105 : 15/06 6 × 30 (coût 20) ⇒ CA 180, marge 60.
+P103, P104 : aucune vente.
 
 Stocks (fenêtre de demande : 30 jours, du 01/06 au 30/06) :
     P101 physique 120, réservé 20, dispo 100 ; sorties 12 ⇒ 0,4/j ⇒ 250 j ⇒ surstock
@@ -11,11 +20,10 @@ Stocks (fenêtre de demande : 30 jours, du 01/06 au 30/06) :
 
 import psycopg
 
+from data import generate
+
 AS_OF = "2026-06-30"
 
-TABLES = ("catalog.decision_events", "catalog.decisions", "catalog.supplier_products", "catalog.suppliers",
-          "catalog.products", "catalog.categories",
-          "inventory.stockouts", "inventory.stock_levels", "inventory.stock_movements", "inventory.product_ref")
 PRODUCTS = [  # id, nom, catégorie, marque, prix, coût, seuil
     ("P101", "Câble USB-C 1 m", "câbles", "Voltix", 100, 60, 30),
     ("P102", "Souris filaire", "souris", "Kebo", 50, 45, 5),
@@ -29,10 +37,11 @@ SUPPLIER_PRODUCTS = [  # id, fournisseur, nom, catégorie, coût, prix, dispo, s
     ("S203", "F01", "Souris ergonomique", "souris", 60, 150, "limited", 5, 7),
     ("S204", "F02", "Câble HDMI tressé", "câbles", 25, 59, "in_stock", 100, 3),
 ]
-SALE_OUTFLOWS = [  # produit, date, quantité sortie (mouvements « sale » du stock)
-    ("P101", "2026-01-10", 20), ("P101", "2026-02-10", 20), ("P101", "2026-03-10", 20),
-    ("P101", "2026-04-10", 10), ("P101", "2026-05-15", 5), ("P101", "2026-06-10", 10),
-    ("P101", "2026-06-20", 2), ("P102", "2026-02-01", 3), ("P102", "2026-06-05", 3), ("P105", "2026-06-15", 6),
+SALES = [  # produit, date, qté, prix, coût
+    ("P101", "2026-01-10", 20, 100, 60), ("P101", "2026-02-10", 20, 100, 60), ("P101", "2026-03-10", 20, 100, 60),
+    ("P101", "2026-04-10", 10, 100, 60), ("P101", "2026-05-15", 5, 100, 60), ("P101", "2026-06-10", 10, 100, 60),
+    ("P101", "2026-06-20", 2, 80, 60), ("P102", "2026-02-01", 3, 50, 45), ("P102", "2026-06-05", 3, 50, 45),
+    ("P105", "2026-06-15", 6, 30, 20),
 ]
 RECEIPTS = [("P102", "2026-02-10", 3)]  # fin de la rupture du 01/02 (cohérente avec la table stockouts)
 STOCK_LEVELS = [("P101", 120, 20), ("P102", 0, 0), ("P103", 15, 0), ("P105", 6, 1)]
@@ -42,7 +51,7 @@ STOCKOUTS = [("P102", "2026-02-01", "2026-02-10"), ("P102", "2026-06-05", None)]
 
 def load(url: str) -> None:
     with psycopg.connect(url) as c:
-        c.execute(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE")
+        c.execute(f"TRUNCATE {', '.join(generate.TABLES)} RESTART IDENTITY CASCADE")
         c.execute("INSERT INTO catalog.categories VALUES ('câbles', 'Câbles'), ('souris', 'Souris')")
         c.execute("INSERT INTO catalog.suppliers VALUES ('F01', 'Atlas Distribution', 'Maroc', 0.95), "
                   "('F02', 'Rif Electronics', 'Maroc', 0.82)")
@@ -55,8 +64,11 @@ def load(url: str) -> None:
                       "brand, cost, price, availability, stock_available, lead_time_days) "
                       "VALUES (%s, %s, %s, %s, 'Pixa', %s, %s, %s, %s, %s)", row)
         for pid, name, cat, brand, price, cost, reorder in PRODUCTS:
+            c.execute("INSERT INTO sales.product_ref VALUES (%s, %s, %s)", (pid, name, cat))
             c.execute("INSERT INTO inventory.product_ref VALUES (%s, %s, %s, %s)", (pid, name, cat, reorder))
-        for pid, day, qty in SALE_OUTFLOWS:
+        for pid, day, qty, price, cost in SALES:
+            c.execute("INSERT INTO sales.sale_lines (product_id, sold_on, quantity, unit_price, unit_cost) "
+                      "VALUES (%s, %s, %s, %s, %s)", (pid, day, qty, price, cost))
             c.execute("INSERT INTO inventory.stock_movements (product_id, moved_on, kind, quantity) "
                       "VALUES (%s, %s, 'sale', %s)", (pid, day, -qty))
         for pid, day, qty in RECEIPTS:

@@ -3,3 +3,48 @@
 Générateur de données fictives : produits, ventes, stocks et catalogue fournisseurs.
 
 *Fake-data generator: products, sales, stock and supplier catalog.*
+
+## Commandes
+
+```bash
+export DATABASE_URL=postgresql://lso:lso@localhost:5432/lso
+python -m data.migrate                                       # schémas catalog, sales, inventory
+python -m data.generate --seed 42 --if-empty                  # ne touche jamais une base déjà remplie
+python -m data.verify                                        # contrôles d'intégrité + empreinte
+```
+
+| Fichier | Rôle |
+|---|---|
+| `migrate.py` | Applique `services/*/migrations/*.sql`, idempotent, détecte une migration modifiée |
+| `catalog_spec.py` | Catégories, modèles de produits, fournisseurs fictifs, scénarios imposés, devise (MAD) |
+| `generate.py` | Simulation quotidienne (ventes, réassort, ruptures) avec graine fixe |
+| `verify.py` | Contrôles d'intégrité (dont devise unique) et empreinte de reproductibilité |
+
+## Réinitialisation (`--reset`) : deux accords explicites et indépendants
+
+`python -m data.migrate --reset` (supprime les schémas) et `python -m data.generate --reset` (vide les tables)
+**refusent** de s'exécuter si une table de `catalog`, `sales` ou `inventory` contient une ligne, y compris une table
+qu'aucune migration ne gère.
+
+| Situation | Option requise |
+|---|---|
+| Base vide | aucune |
+| Données présentes (jeu de démonstration, ventes, stocks…) | `--allow-data-loss` |
+| Décisions humaines (`source` ≠ `seed`) | `--allow-data-loss` **et** `--allow-decision-loss` |
+
+Le contrôle se fait dans la transaction d'effacement, après verrouillage exclusif de toutes les tables : une ligne
+validée pendant la réinitialisation la fait échouer. `generate --reset` n'utilise plus `TRUNCATE … CASCADE`.
+Sauvegarder la base avant toute option `--allow-*` : l'effacement est irréversible.
+
+La commande de démarrage sûre pour Compose reste `data.migrate` puis `data.generate --if-empty`.
+
+### Limites connues du garde-fou
+
+- Le verrou exclusif est attendu au plus 10 s (`LOCK_TIMEOUT`) : si une session applicative garde une transaction
+  ouverte, la réinitialisation échoue avec un message clair, sans rien effacer.
+- Une décision `source = 'seed'` n'est pas comptée comme « humaine » : aucun chemin de l'API Catalog ne peut la
+  modifier, l'annoter ni en créer une (démontré par `test_no_api_path_can_modify_or_annotate_a_seed_decision`).
+  Seule une écriture SQL directe sur la base le permettrait, hors périmètre des services.
+- `generate --reset` ne vide que les tables listées dans `generate.TABLES` (une table non gérée, non vide, fait
+  refuser l'opération sans `--allow-data-loss`, mais n'est pas vidée) ; `migrate --reset` supprime les schémas entiers.
+- Les vues matérialisées ne sont pas comptées (aucune n'existe aujourd'hui).

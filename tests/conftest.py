@@ -55,7 +55,7 @@ def migrated_db(db_url) -> str:
     """Base de TEST réinitialisée puis migrée une fois pour la session."""
     from data import migrate
 
-    migrate.reset(db_url, allow_decision_loss=True)
+    migrate.reset(db_url, allow_data_loss=True, allow_decision_loss=True)
     migrate.migrate(db_url)
     return db_url
 
@@ -79,15 +79,25 @@ def reference_db(migrated_db) -> str:
     return migrated_db
 
 
+@pytest.fixture(scope="module")
+def seeded_db(migrated_db) -> str:
+    """Jeu complet produit par le générateur (graine 42)."""
+    from data import generate
+
+    generate.run(migrated_db, seed=42, reset=True, allow_data_loss=True, allow_decision_loss=True)
+    return migrated_db
+
+
 @pytest.fixture
 def point_services_to(monkeypatch):
-    """Fait pointer les services catalogue et stocks sur une base donnée."""
+    """Fait pointer les trois services sur une base donnée."""
 
     def _point(url: str) -> None:
         from services.catalog.config import settings as cs
         from services.inventory.config import settings as is_
+        from services.sales.config import settings as ss
 
-        for s in (is_, cs):
+        for s in (ss, is_, cs):
             monkeypatch.setattr(s, "database_url", url)
 
     return _point
