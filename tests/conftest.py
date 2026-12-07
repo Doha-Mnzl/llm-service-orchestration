@@ -81,12 +81,14 @@ def reference_db(migrated_db) -> str:
 
 @pytest.fixture
 def point_services_to(monkeypatch):
-    """Fait pointer le service catalogue sur une base donnée."""
+    """Fait pointer les services catalogue et stocks sur une base donnée."""
 
     def _point(url: str) -> None:
         from services.catalog.config import settings as cs
+        from services.inventory.config import settings as is_
 
-        monkeypatch.setattr(cs, "database_url", url)
+        for s in (is_, cs):
+            monkeypatch.setattr(s, "database_url", url)
 
     return _point
 
