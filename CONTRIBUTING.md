@@ -1,6 +1,5 @@
 # Méthode de travail / Workflow
 
-> 🇬🇧 English below.
 
 ## Français
 
