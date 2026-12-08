@@ -7,7 +7,7 @@ Python 3.11, PostgreSQL 16 (conteneur `lso-p3-postgres`, port 5433).
 
 ```bash
 # Base PostgreSQL dédiée aux tests : son nom DOIT contenir « test » ; elle est réinitialisée par les tests.
-# Si le conteneur du README existe déjà, créer seulement la base : 
+# Si le conteneur du README existe déjà, créer seulement la base :
 #   docker exec lso-p3-postgres psql -U lso -d postgres -c "create database lso_test"
 docker run -d --name lso-p3-postgres -e POSTGRES_USER=lso -e POSTGRES_PASSWORD=lso \
   -e POSTGRES_DB=lso_test -p 127.0.0.1:5433:5432 postgres:16-alpine
@@ -30,10 +30,10 @@ Garde-fous (`tests/conftest.py`) :
 ## Résultat de la suite complète
 
 ```text
-471 passed in 160.57s (0:02:40)
+515 passed in 186.23s (0:03:06)
 ```
 
-**471 PASS, 0 FAIL, 0 SKIP.**
+**515 PASS, 0 FAIL, 0 SKIP** (471 existants + 44 de l'extension REES46).
 
 | Domaine | Fichier | Tests |
 |---|---|---|
@@ -41,11 +41,11 @@ Garde-fous (`tests/conftest.py`) :
 | Décisions | `tests/decisions/test_decisions_api.py`, `test_decisions_security.py`, `test_transactions.py`, `test_orchestrator_contract.py` | 17 + 48 + 5 + 9 |
 | Stocks | `tests/inventory/test_inventory_api.py`, `test_inventory_contracts.py` | 53 + 10 |
 | Ventes | `tests/sales/test_sales_api.py`, `test_sales_contracts.py` | 64 + 16 |
-| Données | `tests/data/test_migrations.py`, `test_generator.py`, `test_reset_guards.py` | 27 + 27 + 29 |
+| Données | `tests/data/test_migrations.py`, `test_generator.py`, `test_reset_guards.py`, `test_import_rees46.py` | 27 + 27 + 29 + 44 |
 | Interface | `tests/frontend/test_ui.py` | 71 |
 | Lanceur de démonstration | `tests/scripts/test_demo_launcher.py` | 56 |
 | Orchestrateur (Partie 2) | `tests/test_orchestrator.py` | 15 |
-| **Total** | | **471** |
+| **Total** | | **515** |
 
 Ce que couvrent les suites principales :
 
@@ -53,6 +53,7 @@ Ce que couvrent les suites principales :
 |---|---|
 | Migrations | 7 migrations rejouables, migration modifiée détectée, contraintes rejetées une à une, journal d'audit en ajout seul |
 | Générateur | 0 anomalie, scénarios observables en SQL, reproductibilité (même empreinte), devise explicite |
+| Import REES46 | chaque motif de rejet (dont arrondi à 0, débordements, formats stricts), taille/SHA-256/en-tête (avant écriture), lecture tronquée, empreinte indépendante du fuseau, base « test » obligatoire, comptages calculés à la main, annulation complète sur erreur, `--replace` à empreinte identique, 3 schémas des services inchangés |
 | Gardes de reset | `--reset` refusé sur base remplie sans consentement ; `--if-empty` ; décisions humaines protégées ; verrou exclusif pendant la vérification |
 | Ventes et stocks | calculs contre des valeurs calculées à la main (`tests/reference_data.py`), cas limites, `404`/`422`/`503`, contrats attendus par l'orchestrateur et l'interface |
 | Décisions | jeton, décision explicite, idempotence et `409`, transitions, transactions (échec au COMMIT ⇒ rien d'écrit), contrat avec l'exécuteur de l'orchestrateur |

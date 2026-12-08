@@ -126,6 +126,13 @@ neuve (l'empreinte inclut les décisions : elle change dès qu'une décision est
 | `generate --reset --allow-data-loss` | Vide les tables listées (`TRUNCATE … RESTART IDENTITY`) puis régénère |
 | `--allow-decision-loss` en plus | Requis seulement s'il existe des décisions hors `seed`. À réserver à une base de test, après sauvegarde |
 
+### Extension « ventes réelles » (REES46, schéma `rees46`)
+
+Option indépendante du mode synthétique : import des achats d'une vraie boutique d'électronique dans un schéma dédié,
+hors contrats des services (ni coût, ni stock, ni fournisseur, ni devise : la source n'en contient pas). Les services
+ne lisent pas ce schéma. Provenance, licence, rejets, reproduction et limites :
+[donnees-reelles-rees46.md](donnees-reelles-rees46.md).
+
 ## Services et interface
 
 Un terminal par commande, depuis la racine du dépôt :

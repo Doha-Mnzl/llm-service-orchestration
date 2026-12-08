@@ -217,3 +217,10 @@ fournisseur).
 décisions). Même graine, même empreinte : `afb34e260f7a9ec3` sur une base neuve, relevée sur deux bases
 distinctes pendant la démonstration. L'empreinte inclut les décisions ; elle change donc dès qu'on en
 enregistre une.
+
+## Jeu réel (extension, schéma `rees46`)
+
+Schéma séparé, propriété de `data/import_rees46.py` (hors `migrate.SERVICES`, hors migrations des services) :
+`import_runs`, `rejections`, `products`, `purchase_lines` et les vues `v_product_sales`, `v_daily_sales`,
+`v_monthly_sales`, `v_category_sales`. Aucune colonne utilisateur, coût, stock, fournisseur ni devise, et aucune clé
+vers `catalog`, `sales` ou `inventory`. Détail, rejets et limites : [donnees-reelles-rees46.md](donnees-reelles-rees46.md).

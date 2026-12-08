@@ -19,6 +19,7 @@ python -m data.verify                                        # contrôles d'int�
 | `catalog_spec.py` | Catégories, modèles de produits, fournisseurs fictifs, scénarios imposés, devise (MAD) |
 | `generate.py` | Simulation quotidienne (ventes, réassort, ruptures) avec graine fixe |
 | `verify.py` | Contrôles d'intégrité (dont devise unique) et empreinte de reproductibilité |
+| `import_rees46.py`, `rees46_schema.sql` | Extension réelle : achats REES46 dans le schéma dédié `rees46` (base de test uniquement) ; voir [donnees-reelles-rees46.md](../docs/partie3/donnees-reelles-rees46.md) |
 
 ## Réinitialisation (`--reset`) : deux accords explicites et indépendants
 
