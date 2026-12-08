@@ -48,3 +48,4 @@ La commande de démarrage sûre pour Compose reste `data.migrate` puis `data.gen
 - `generate --reset` ne vide que les tables listées dans `generate.TABLES` (une table non gérée, non vide, fait
   refuser l'opération sans `--allow-data-loss`, mais n'est pas vidée) ; `migrate --reset` supprime les schémas entiers.
 - Les vues matérialisées ne sont pas comptées (aucune n'existe aujourd'hui).
+Voir aussi : [documentation de la Partie 3](../docs/partie3/README.md) (modèle de données, guide de démonstration).

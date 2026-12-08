@@ -57,3 +57,4 @@ un état final. Aucune décision ne modifie ni ne supprime un produit.
 
 Mode legacy (`DECISIONS_LEGACY_ORCHESTRATOR=true`, désactivé par défaut) : réservé à l'ANCIEN appel de
 l'orchestrateur de la PR #1 (sans jeton, ni `decision`). Réservé à la démonstration locale, non sûr.
+Voir aussi : [documentation de la Partie 3](../../docs/partie3/README.md) (API, sécurité des décisions, démonstration).

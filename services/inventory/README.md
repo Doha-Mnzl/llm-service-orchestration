@@ -33,3 +33,4 @@ TEST_DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_test pytest tests/inve
   sans demande sous son seuil est listé avec les surstocks), `critical`, `overstock` (> 180 j), `ok`.
 - Le seuil d'alerte par défaut est 0 : sans seuil renseigné, un produit à moins d'un jour de couverture reste `ok`.
 - Normalisation des catégories (SQL `translate`) limitée aux lettres accentuées usuelles.
+Voir aussi : [documentation de la Partie 3](../../docs/partie3/README.md) (API, modèle de données, démonstration).
