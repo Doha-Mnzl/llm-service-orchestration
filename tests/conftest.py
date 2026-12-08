@@ -8,16 +8,51 @@ un message explicite, pour ne pas casser le `pytest` des autres membres de l'éq
         -e POSTGRES_DB=lso_test -p 127.0.0.1:5433:5432 postgres:16-alpine
     TEST_DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_test pytest
 
+TEST_DATABASE_URL est aussi lue automatiquement dans le fichier `.env` de la racine (clé unique,
+voir `.env.example`). La variable déjà présente dans l'environnement est prioritaire, même vide :
+`TEST_DATABASE_URL= pytest` force l'ignorance des tests PostgreSQL.
+
 Garde-fou : le nom de la base doit contenir « test », sinon la session s'arrête avant toute
 écriture (une base de démonstration ou de production ne peut pas être effacée par erreur).
 """
 
 import os
 import re
+from pathlib import Path
 
 import pytest
 
-TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+ENV_KEY = "TEST_DATABASE_URL"
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
+
+def load_test_database_url(env_file, environ) -> None:
+    """Lit TEST_DATABASE_URL dans `env_file` et la dépose dans `environ`.
+
+    Seule cette clé est lue (jamais les jetons ni les clés d'API du même fichier).
+    L'environnement du shell est prioritaire, même vide : `TEST_DATABASE_URL= pytest`
+    force l'ignorance des tests PostgreSQL. Fichier absent : aucun effet.
+    """
+    if ENV_KEY in environ:
+        return
+    try:
+        lines = Path(env_file).read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return
+    for line in lines:
+        line = line.strip()
+        if line.startswith("#"):
+            continue
+        key, _, value = line.removeprefix("export ").partition("=")
+        if key.strip() == ENV_KEY:
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            environ[ENV_KEY] = value
+
+
+load_test_database_url(ENV_FILE, os.environ)
+TEST_DATABASE_URL = os.getenv(ENV_KEY)
 
 
 def assert_test_database(url: str, variable: str = "TEST_DATABASE_URL") -> None:

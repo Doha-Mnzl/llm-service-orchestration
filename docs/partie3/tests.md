@@ -17,12 +17,24 @@ TEST_DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_test python -m pytest 
 
 # Un domaine
 TEST_DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_test python -m pytest tests/sales
+
+# Ou, sans rien exporter : copier .env.example en .env (TEST_DATABASE_URL y est déjà renseignée)
+cp .env.example .env && python -m pytest -rs
 ```
 
 Garde-fous (`tests/conftest.py`) :
 
 - `TEST_DATABASE_URL` dont le nom ne contient pas le mot `test` ⇒ `pytest.UsageError` à la première
   utilisation d'une fixture base, donc avant toute écriture (`lso_dev` ou `lso` sont refusées).
+- `TEST_DATABASE_URL` est lue automatiquement dans le `.env` de la racine du dépôt (clé unique : les
+  jetons et clés d'API du même fichier ne sont jamais chargés). La variable déjà présente dans le shell
+  est **prioritaire, même vide** : `TEST_DATABASE_URL= python -m pytest` force l'ignorance des tests
+  PostgreSQL. Le garde-fou du nom de base s'applique à la valeur, quelle que soit sa source
+  (`tests/test_env_loading.py`).
+- Répartition des 527 tests : **233 sans base** (toujours exécutés) et **294 marqués `db`** (PostgreSQL). Avec
+  `TEST_DATABASE_URL=` vide, on obtient donc 233 passés + 294 ignorés. Une exécution intermédiaire affichait
+  « 233 passed, 293 skipped » (526) : elle précédait l'ajout du test `test_migrate_reset_leaves_the_rees46_schema_untouched`
+  (un test `db`). Les deux totaux se vérifient sans base avec `python -m pytest tests --collect-only -q [-m db]`.
 - Sans `TEST_DATABASE_URL`, les tests marqués `db` sont **ignorés avec un message**, pas en échec.
 - Les fixtures `migrated_db` et `seeded_db` réinitialisent la base de test avec les deux consentements
   (`allow_data_loss`, `allow_decision_loss`) : elles ne doivent jamais viser une autre base.
@@ -30,10 +42,10 @@ Garde-fous (`tests/conftest.py`) :
 ## Résultat de la suite complète
 
 ```text
-515 passed in 186.23s (0:03:06)
+527 passed in 158.58s (0:02:38)
 ```
 
-**515 PASS, 0 FAIL, 0 SKIP** (471 existants + 44 de l'extension REES46).
+**527 PASS, 0 FAIL, 0 SKIP**, sans exporter `TEST_DATABASE_URL` (lue dans `.env`) : 471 existants + 45 de l'extension REES46 + 11 du chargement de `.env`.
 
 | Domaine | Fichier | Tests |
 |---|---|---|
@@ -41,11 +53,12 @@ Garde-fous (`tests/conftest.py`) :
 | Décisions | `tests/decisions/test_decisions_api.py`, `test_decisions_security.py`, `test_transactions.py`, `test_orchestrator_contract.py` | 17 + 48 + 5 + 9 |
 | Stocks | `tests/inventory/test_inventory_api.py`, `test_inventory_contracts.py` | 53 + 10 |
 | Ventes | `tests/sales/test_sales_api.py`, `test_sales_contracts.py` | 64 + 16 |
-| Données | `tests/data/test_migrations.py`, `test_generator.py`, `test_reset_guards.py`, `test_import_rees46.py` | 27 + 27 + 29 + 44 |
+| Données | `tests/data/test_migrations.py`, `test_generator.py`, `test_reset_guards.py`, `test_import_rees46.py` | 27 + 27 + 29 + 45 |
 | Interface | `tests/frontend/test_ui.py` | 71 |
 | Lanceur de démonstration | `tests/scripts/test_demo_launcher.py` | 56 |
 | Orchestrateur (Partie 2) | `tests/test_orchestrator.py` | 15 |
-| **Total** | | **515** |
+| Configuration des tests | `tests/test_env_loading.py` | 11 |
+| **Total** | | **527** |
 
 Ce que couvrent les suites principales :
 
@@ -109,7 +122,7 @@ Exécutée sur la base neuve `lso_demo_p25_test`, voir le [guide](guide-demo.md)
 | Élément | Raison |
 |---|---|
 | Scénario « retirer / remplacer » sur les vrais services | Worker Analysis et RabbitMQ (Partie 1) absents |
-| Docker Compose complet | `docker-compose.yml` vide ; proposition fournie, non appliquée |
+| Docker Compose complet | `docker-compose.yml` est un squelette de deux lignes de commentaires (aucun service défini) ; proposition fournie, non appliquée |
 | Vrai LLM (Groq, Ollama) | Hors périmètre de la Partie 3 |
 | Tests d'intégration « live » sur une pile externe | Les fichiers `tests/integration/*` de l'ancienne version ne sont pas restaurés : ils reposaient sur le mode legacy et des variables `LIVE_*`. Le contrat avec l'orchestrateur est couvert par `tests/decisions/test_orchestrator_contract.py` |
 | Tests de charge et de panne globaux | Partie 1 |

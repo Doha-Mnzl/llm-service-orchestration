@@ -84,7 +84,7 @@ Règles appliquées dans le code :
 |---|---|---|
 | Orchestrateur (Partie 2) | Routes de [api.md](api.md) ; les 4 outils de lecture et `record_decision` fonctionnent sur les vrais services | Intégré : démonstration du [guide](guide-demo.md) |
 | Analysis (Partie 1) | Tendances, marges, stocks, candidats (`/catalog/candidates/{id}`) | **Non intégré** : le worker et RabbitMQ sont absents, le scénario « retirer / remplacer » s'arrête proprement |
-| Docker Compose (Partie 1) | Proposition [compose-proposition.yml](compose-proposition.yml) | **Non intégré** : `docker-compose.yml` est un squelette de deux lignes |
+| Docker Compose (Partie 1) | Proposition [compose-proposition.yml](compose-proposition.yml) | **Non intégré** : `docker-compose.yml` est un squelette de deux lignes de commentaires (aucun service défini) |
 
 ## Installation
 
@@ -175,4 +175,5 @@ La devise n'est **pas** un réglage : elle est stockée par ligne (colonne `curr
 TEST_DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_test python -m pytest -rs
 ```
 
+`TEST_DATABASE_URL` peut aussi venir du fichier `.env` (modèle : `.env.example`) ; le shell reste prioritaire.
 Détails, garde du nom de base et résultats : [tests.md](tests.md).

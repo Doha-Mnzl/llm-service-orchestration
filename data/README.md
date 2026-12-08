@@ -21,6 +21,26 @@ python -m data.verify                                        # contrôles d'int�
 | `verify.py` | Contrôles d'intégrité (dont devise unique) et empreinte de reproductibilité |
 | `import_rees46.py`, `rees46_schema.sql` | Extension réelle : achats REES46 dans le schéma dédié `rees46` (base de test uniquement) ; voir [donnees-reelles-rees46.md](../docs/partie3/donnees-reelles-rees46.md) |
 
+## Extension REES46 : `python -m data.import_rees46 <commande>`
+
+Quatre sous-commandes, dans cet ordre. La base cible (`--database-url`, sinon `DATABASE_URL`) doit avoir un nom contenant
+`test`. Le schéma `rees46` est indépendant des trois schémas de service.
+
+| Commande | Rôle | Options |
+|---|---|---|
+| `download` | Télécharge le fichier officiel dans `data/raw/rees46/` (ignoré par git) ; taille et SHA-256 vérifiés, jamais de fichier partiel | `--dest` |
+| `import` | Charge le fichier dans le schéma `rees46`, en une seule transaction ; refusé si un import existe déjà | `--file`, `--replace` (ne vide que `rees46`), `--database-url` |
+| `verify` | Contrôle les invariants du schéma et affiche l'empreinte du contenu | `--database-url` |
+| `report` | Affiche l'analyse des ventes (CA, achats, top produits, tendance mensuelle) | `--database-url` |
+
+```bash
+export DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_rees46_test
+python -m data.import_rees46 download && python -m data.import_rees46 import
+python -m data.import_rees46 verify && python -m data.import_rees46 report
+```
+
+Détail des rejets et des limites : [donnees-reelles-rees46.md](../docs/partie3/donnees-reelles-rees46.md).
+
 ## Réinitialisation (`--reset`) : deux accords explicites et indépendants
 
 `python -m data.migrate --reset` (supprime les schémas) et `python -m data.generate --reset` (vide les tables)

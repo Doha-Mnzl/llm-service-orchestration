@@ -99,7 +99,7 @@ L'orchestrateur et son contrat n'ont **pas** été modifiés par la Partie 3. Co
 | # | Constat | Proposition |
 |---|---|---|
 | 1 | Le worker Analysis et RabbitMQ sont absents : `services/analysis/` ne contient qu'un README et les outils `find_underperforming_products` et `find_replacements` échouent avec « appel RabbitMQ pas encore branché » | Brancher le worker ; lire les données par REST (D-2) |
-| 2 | `docker-compose.yml` est un squelette de deux lignes | Reprendre [compose-proposition.yml](compose-proposition.yml) (non appliquée) |
+| 2 | `docker-compose.yml` est un squelette de deux lignes de commentaires (aucun service défini) | Reprendre [compose-proposition.yml](compose-proposition.yml) (non appliquée) |
 | 3 | Un seul rôle PostgreSQL pour tous les services | Un rôle par schéma, sans droit DDL ; un rôle propriétaire pour la migration |
 | 4 | Fenêtre de demande (30 j) et seuil de surstock (180 j) non validés | Valider D-4 avec les règles du worker |
 | 5 | Volume PostgreSQL et sauvegardes non définis ; `--reset` et `--allow-data-loss` sont destructifs | Définir un volume persistant ; exiger une sauvegarde avant tout `--reset` |

@@ -1,10 +1,14 @@
 # Modèle de données (LSO-5)
 
-Une base PostgreSQL, **un schéma par service**, aucune clé étrangère entre schémas. Les migrations SQL
+Une base PostgreSQL, **un schéma par service** (`catalog`, `sales`, `inventory`), aucune clé étrangère entre schémas. Les migrations SQL
 sont dans `services/<service>/migrations/NNN_*.sql` et appliquées par `python -m data.migrate`, dans
 l'ordre catalogue, ventes, stocks. La table `public.schema_migrations` (service, version, somme de
 contrôle SHA-256) fait que rejouer ne change rien et qu'une migration modifiée après application est
 refusée.
+
+Un quatrième schéma, `rees46`, peut coexister dans une base de **test** : il appartient à l'extension de données réelles
+(`data/import_rees46.py`), n'est ni migré par `data.migrate` ni lu par les services, et `migrate --reset` ne le supprime pas.
+Il est **indépendant** du modèle ci-dessous ; voir [Jeu réel](#jeu-réel-extension-schéma-rees46).
 
 | Service | Migrations |
 |---|---|

@@ -250,6 +250,25 @@ def test_import_leaves_the_three_service_schemas_untouched(seeded_db, tmp_path):
 
 
 @pytest.mark.db
+def test_migrate_reset_leaves_the_rees46_schema_untouched(migrated_db):
+    """Réciproque du test précédent : `migrate --reset` n'efface que les 3 schémas des services."""
+    from data import migrate
+
+    with psycopg.connect(migrated_db, autocommit=True) as c:
+        c.execute("DROP SCHEMA IF EXISTS rees46 CASCADE")
+        c.execute("CREATE SCHEMA rees46")
+        c.execute("CREATE TABLE rees46.canary (id int)")
+        c.execute("INSERT INTO rees46.canary VALUES (1)")
+    try:
+        migrate.reset(migrated_db, allow_data_loss=True, allow_decision_loss=True)
+        assert q(migrated_db, "SELECT id FROM rees46.canary") == [(1,)]
+    finally:
+        with psycopg.connect(migrated_db, autocommit=True) as c:
+            c.execute("DROP SCHEMA IF EXISTS rees46 CASCADE")
+        migrate.migrate(migrated_db)  # rétablit l'état attendu par les autres tests
+
+
+@pytest.mark.db
 def test_verify_detects_a_tampered_table(sample):
     url, path, expected = sample
     etl.import_file(url, path, expected=expected)
