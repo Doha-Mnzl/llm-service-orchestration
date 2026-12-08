@@ -1,5 +1,119 @@
 
 services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lso
+      POSTGRES_USER: lso
+      POSTGRES_PASSWORD: lso
+    ports:
+      - "5433:5432"
+    volumes:
+      - lso_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lso -d lso"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+
+  sales:
+    build:
+      context: .
+      dockerfile: services/sales/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://lso:lso@postgres:5432/lso
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+
+  inventory:
+    build:
+      context: .
+      dockerfile: services/inventory/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://lso:lso@postgres:5432/lso
+    ports:
+      - "8002:8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+
+
+  catalog:
+    build:
+      context: .
+      dockerfile: services/catalog/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://lso:lso@postgres:5432/lso
+      CATALOG_SERVICE_TOKENS: ${CATALOG_SERVICE_TOKENS}
+    ports:
+      - "8003:8003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  orchestrator:
+    build:
+      context: .
+      dockerfile: orchestrator/Dockerfile
+    restart: unless-stopped
+    environment:
+      LLM_PROVIDER: fake
+      USE_MOCK_SERVICES: "false"
+      SALES_URL: http://sales:8001
+      INVENTORY_URL: http://inventory:8002
+      CATALOG_URL: http://catalog:8003
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      CATALOG_TOKEN: ${CATALOG_TOKEN_ORCHESTRATOR}
+      HTTP_TIMEOUT: "5"
+      ANALYSIS_TIMEOUT: "15"
+    ports:
+      - "8000:8000"
+    depends_on:
+      sales:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    environment:
+      ORCHESTRATOR_URL: http://orchestrator:8000
+      SALES_URL: http://sales:8001
+      INVENTORY_URL: http://inventory:8002
+      CATALOG_URL: http://catalog:8003
+    ports:
+      - "8501:8501"
+    depends_on:
+      orchestrator:
+        condition: service_healthy
+      sales:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+
+
+
+
   rabbitmq:
     image: rabbitmq:3-management
     restart: unless-stopped
@@ -28,3 +142,6 @@ services:
       INVENTORY_URL: http://host.docker.internal:8002
       CATALOG_URL: http://host.docker.internal:8003
       HTTP_TIMEOUT: "5"
+
+volumes:
+  lso_postgres_data:
