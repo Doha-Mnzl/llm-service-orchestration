@@ -1,10 +1,10 @@
-
-import os
+﻿import os
 import json
 import re
 import pika
 import traceback
 import asyncio
+import threading
 
 from services.analysis.analyzer import find_underperforming_products
 from services.analysis.clients import get_replacement_candidates
@@ -32,7 +32,6 @@ def process_message(queue_name, body):
         print("Queue:", queue_name)
         print("Arguments:", message)
 
-        # 1. Find underperforming products
         if queue_name == "analysis.underperforming":
 
             period_months = message.get("period_months")
@@ -56,7 +55,6 @@ def process_message(queue_name, body):
             print("Analysis completed successfully!")
             return result
 
-        # 2. Find replacement products
         elif queue_name == "analysis.replacements":
 
             product_id = message.get("product_id")
@@ -120,79 +118,91 @@ def process_message(queue_name, body):
 
 
 def start_worker():
+    """Start the RabbitMQ worker using Pika's thread-safe Connection."""
 
-    connection = pika.BlockingConnection(
-        pika.URLParameters(RABBITMQ_URL)
+    shutdown_event = threading.Event()
+
+    def on_connection_closed(connection, reason):
+        print("RabbitMQ connection closed:", reason)
+        shutdown_event.set()
+
+    connection = pika.Connection(
+        pika.URLParameters(RABBITMQ_URL),
+        on_close_callback=on_connection_closed
     )
 
-    channel = connection.channel()
-
-    for queue_name in QUEUES:
-        channel.queue_declare(
-            queue=queue_name,
-            durable=True
-        )
-
-    print("Analysis Worker is running!")
-    print(f"Connected to RabbitMQ using {RABBITMQ_URL.split('@')[-1]}")
-    print("Listening to:")
-
-    for queue_name in QUEUES:
-        print("-", queue_name)
-
-    def callback(ch, method, properties, body):
-
-        try:
-            result = process_message(
-                method.routing_key,
-                body
-            )
-
-            if properties.reply_to and properties.correlation_id:
-
-                ch.basic_publish(
-                    exchange="",
-                    routing_key=properties.reply_to,
-                    properties=pika.BasicProperties(
-                        correlation_id=properties.correlation_id,
-                        content_type="application/json"
-                    ),
-                    body=json.dumps(result).encode("utf-8")
-                )
-
-                print("RPC response sent!")
-
-            else:
-                print("Warning: RPC reply information is missing.")
-
-            ch.basic_ack(
-                delivery_tag=method.delivery_tag
-            )
-
-        except Exception as error:
-
-            print("Worker callback error:", repr(error))
-            traceback.print_exc()
-
-            ch.basic_nack(
-                delivery_tag=method.delivery_tag,
-                requeue=False
-            )
-
-    channel.basic_qos(prefetch_count=1)
-
-    for queue_name in QUEUES:
-        channel.basic_consume(
-            queue=queue_name,
-            on_message_callback=callback,
-            auto_ack=False
-        )
+    channel = None
 
     try:
-        channel.start_consuming()
+        channel = connection.channel()
+
+        for queue_name in QUEUES:
+            channel.queue_declare(
+                queue=queue_name,
+                durable=True
+            )
+
+        print("Analysis Worker is running!")
+        print(f"Connected to RabbitMQ using {RABBITMQ_URL.split('@')[-1]}")
+        print("Listening to:")
+
+        for queue_name in QUEUES:
+            print("-", queue_name)
+
+        def callback(ch, method, properties, body):
+
+            try:
+                result = process_message(
+                    method.routing_key,
+                    body
+                )
+
+                if properties.reply_to and properties.correlation_id:
+
+                    ch.basic_publish(
+                        exchange="",
+                        routing_key=properties.reply_to,
+                        properties=pika.BasicProperties(
+                            correlation_id=properties.correlation_id,
+                            content_type="application/json"
+                        ),
+                        body=json.dumps(result).encode("utf-8")
+                    )
+
+                    print("RPC response sent!")
+
+                else:
+                    print("Warning: RPC reply information is missing.")
+
+                ch.basic_ack(
+                    delivery_tag=method.delivery_tag
+                )
+
+            except Exception as error:
+
+                print("Worker callback error:", repr(error))
+                traceback.print_exc()
+
+                ch.basic_nack(
+                    delivery_tag=method.delivery_tag,
+                    requeue=False
+                )
+
+        channel.basic_qos(prefetch_count=1)
+
+        for queue_name in QUEUES:
+            channel.basic_consume(
+                queue=queue_name,
+                on_message_callback=callback,
+                auto_ack=False
+            )
+
+        # pika.Connection runs its I/O loop in a background thread.
+        # Wait here until shutdown or connection closure.
+        shutdown_event.wait()
 
     finally:
-        if channel.is_open:
+        if channel is not None and channel.is_open:
             channel.close()
 
         if connection.is_open:

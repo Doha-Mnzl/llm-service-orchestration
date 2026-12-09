@@ -1,4 +1,4 @@
-sqlalchemy
+﻿sqlalchemy
 psycopg2-binary
 httpx
-pika
+pika==1.5.0
