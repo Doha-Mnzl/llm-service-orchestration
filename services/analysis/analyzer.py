@@ -37,7 +37,7 @@ async def find_underperforming_products(
             "Invalid response from Sales service: items must be a list"
         )
 
-    # 3. Retrieve stock data (maximum 50 IDs per request)
+    # 3. Retrieve stock data in batches of 50
     product_ids = list(dict.fromkeys(
         item["product_id"]
         for item in sales_items
@@ -45,9 +45,12 @@ async def find_underperforming_products(
     ))
 
     stock_by_product = {}
+    batch_size = 50
 
-    if product_ids:
-        stock_data = await get_stock_levels(product_ids)
+    for start in range(0, len(product_ids), batch_size):
+        batch = product_ids[start:start + batch_size]
+
+        stock_data = await get_stock_levels(batch)
 
         if not isinstance(stock_data, dict):
             raise ValueError("Invalid response from Inventory service")
@@ -60,11 +63,17 @@ async def find_underperforming_products(
                 "items must be a list"
             )
 
-        stock_by_product = {
+        stock_by_product.update({
             item["product_id"]: item
             for item in stock_items
             if isinstance(item, dict) and item.get("product_id")
-        }
+        })
+
+        print(
+            f"Inventory batch processed: "
+            f"{min(start + batch_size, len(product_ids))}"
+            f"/{len(product_ids)} products"
+        )
 
     # 4. Identify underperforming products and calculate score
     underperforming = []

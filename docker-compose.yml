@@ -138,7 +138,6 @@ services:
     build:
       context: .
       dockerfile: services/analysis/Dockerfile
-    container_name: analysis_worker
     restart: unless-stopped
     depends_on:
       postgres:

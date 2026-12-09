@@ -1,4 +1,5 @@
-﻿import os
+﻿
+import os
 import json
 import re
 import pika
@@ -9,6 +10,7 @@ import threading
 from services.analysis.analyzer import find_underperforming_products
 from services.analysis.clients import get_replacement_candidates
 from services.analysis.database import apply_migrations
+
 
 # RabbitMQ configuration
 RABBITMQ_URL = os.getenv(
@@ -82,10 +84,12 @@ def process_message(queue_name, body):
             if not isinstance(catalog_response, dict):
                 raise ValueError("Invalid response from Catalog API")
 
-            candidates = catalog_response.get("candidates", [])
+            candidates = catalog_response.get("candidates")
 
             if not isinstance(candidates, list):
-                raise ValueError("Invalid candidates format from Catalog API")
+                raise ValueError(
+                    "Catalog API response is missing a valid candidates list"
+                )
 
             print(f"Found {len(candidates)} replacement candidates.")
 
