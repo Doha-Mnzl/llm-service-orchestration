@@ -9,3 +9,5 @@ venv/
 .env
 .env.*
 .vscode/
+/data/Retail Transactions and Stocks Data/
+/data/raw/

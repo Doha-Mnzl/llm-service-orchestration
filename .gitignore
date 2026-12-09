@@ -11,3 +11,5 @@ venv/
 .history/
 .agent/
 .aws/
+/data/Retail Transactions and Stocks Data/
+/data/raw/
