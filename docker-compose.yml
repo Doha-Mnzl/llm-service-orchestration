@@ -119,10 +119,15 @@ services:
 
   rabbitmq:
     image: rabbitmq:3-management
+    hostname: e618366bde0f
     restart: unless-stopped
+    environment:
+      RABBITMQ_NODENAME: rabbit@e618366bde0f
     ports:
       - "5672:5672"
       - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "ping"]
       interval: 10s
@@ -156,3 +161,6 @@ services:
 
 volumes:
   lso_postgres_data:
+  rabbitmq_data:
+    external: true
+    name: llm-service-orchestration_rabbitmq_data
