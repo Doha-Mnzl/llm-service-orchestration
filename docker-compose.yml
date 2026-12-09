@@ -17,6 +17,16 @@ services:
       timeout: 5s
       retries: 5
 
+  migrate:
+    build:
+      context: .
+      dockerfile: data/Dockerfile
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql://lso:lso@postgres:5432/lso
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   sales:
     build:
@@ -28,9 +38,8 @@ services:
     ports:
       - "8001:8001"
     depends_on:
-      postgres:
-        condition: service_healthy
-
+      migrate:
+        condition: service_completed_successfully
 
   inventory:
     build:
@@ -42,10 +51,8 @@ services:
     ports:
       - "8002:8002"
     depends_on:
-      postgres:
-        condition: service_healthy
-
-
+      migrate:
+        condition: service_completed_successfully
 
   catalog:
     build:
@@ -58,8 +65,8 @@ services:
     ports:
       - "8003:8003"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   orchestrator:
     build:
@@ -88,7 +95,6 @@ services:
       rabbitmq:
         condition: service_healthy
 
-
   frontend:
     build:
       context: .
@@ -111,9 +117,6 @@ services:
       catalog:
         condition: service_healthy
 
-
-
-
   rabbitmq:
     image: rabbitmq:3-management
     restart: unless-stopped
@@ -133,14 +136,22 @@ services:
     container_name: analysis_worker
     restart: unless-stopped
     depends_on:
+      postgres:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      sales:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
     environment:
-      ANALYSIS_DATABASE_URL: postgresql+psycopg2://analysis_user:analysis_pass@host.docker.internal:5432/analysis_db
+      ANALYSIS_DATABASE_URL: postgresql+psycopg2://lso:lso@postgres:5432/lso
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
-      SALES_URL: http://host.docker.internal:8001
-      INVENTORY_URL: http://host.docker.internal:8002
-      CATALOG_URL: http://host.docker.internal:8003
+      SALES_URL: http://sales:8001
+      INVENTORY_URL: http://inventory:8002
+      CATALOG_URL: http://catalog:8003
       HTTP_TIMEOUT: "5"
 
 volumes:

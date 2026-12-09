@@ -8,7 +8,7 @@ import asyncio
 
 from services.analysis.analyzer import find_underperforming_products
 from services.analysis.clients import get_replacement_candidates
-
+from services.analysis.database import apply_migrations
 
 # RabbitMQ configuration
 RABBITMQ_URL = os.getenv(
@@ -202,6 +202,11 @@ def start_worker():
 if __name__ == "__main__":
 
     try:
+        print("Applying Analysis database migrations...")
+        apply_migrations()
+
+        print("Analysis database is ready!")
+
         start_worker()
 
     except KeyboardInterrupt:

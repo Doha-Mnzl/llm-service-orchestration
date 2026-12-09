@@ -1,0 +1,17 @@
+﻿FROM python:3.11-slim
+
+WORKDIR /app
+
+COPY data/requirements.txt /app/data/requirements.txt
+
+RUN pip install --no-cache-dir -r /app/data/requirements.txt
+
+COPY data /app/data
+
+COPY services/catalog/migrations /app/services/catalog/migrations
+COPY services/sales/migrations /app/services/sales/migrations
+COPY services/inventory/migrations /app/services/inventory/migrations
+
+ENV PYTHONUNBUFFERED=1
+
+CMD ["python", "-m", "data.migrate"]
