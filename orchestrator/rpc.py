@@ -50,13 +50,17 @@ class AnalysisRpcClient:
         async with self._lock:
             if self._connection is not None and not self._connection.is_closed:
                 return
-            self._connection = await aio_pika.connect_robust(
+            connection = await aio_pika.connect_robust(
                 settings.rabbitmq_url, timeout=settings.http_timeout)
-            self._channel = await self._connection.channel()
-            # Nom fixé côté client : la même file de réponse est recréée après une reconnexion.
-            self._reply_queue = await self._channel.declare_queue(
-                f"orchestrator.reply.{uuid.uuid4().hex}", exclusive=True, auto_delete=True)
-            await self._reply_queue.consume(self._on_reply, no_ack=True)
+            try:
+                channel = await connection.channel()
+                reply_queue = await channel.declare_queue(
+                    f"orchestrator.reply.{uuid.uuid4().hex}", exclusive=True, auto_delete=True)
+                await reply_queue.consume(self._on_reply, no_ack=True)
+            except BaseException:
+                await connection.close()
+                raise
+            self._connection, self._channel, self._reply_queue = connection, channel, reply_queue
             self._declared.clear()
 
     async def _on_reply(self, message: aio_pika.abc.AbstractIncomingMessage) -> None:
@@ -70,7 +74,7 @@ class AnalysisRpcClient:
         if queue not in self._declared:
             # Même déclaration que le worker (durable, sans argument) : publier dans une file absente
             # perdrait la tâche sans erreur.
-            await self._channel.declare_queue(queue, durable=True, robust=False)  # file durable : survit aux coupures
+            await self._channel.declare_queue(queue, durable=True)  # restaurée lors d’une reconnexion
             self._declared.add(queue)
 
         correlation_id = uuid.uuid4().hex

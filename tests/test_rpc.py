@@ -79,15 +79,15 @@ def contract(queue, payload):
 async def purge():
     conn = await aio_pika.connect(settings.rabbitmq_url)
     channel = await conn.channel()
-    busy = []
-    for q in QUEUES:
-        queue = await channel.declare_queue(q, durable=True)
-        if queue.declaration_result.consumer_count:
-            busy.append(q)
-        await queue.purge()
-    await conn.close()
-    if busy:  # un vrai worker prendrait les tâches des faux workers de test
-        pytest.skip(f"des workers sont déjà abonnés à {busy} : arrêtez-les ou utilisez un autre RabbitMQ")
+    try:
+        queues = [await channel.declare_queue(name, durable=True) for name in QUEUES]
+        busy = [q.name for q in queues if q.declaration_result.consumer_count]
+        if busy:
+            pytest.skip(f"des workers sont déjà abonnés à {busy} : utilisez un RabbitMQ dédié")
+        for queue in queues:
+            await queue.purge()
+    finally:
+        await conn.close()
 
 
 def run(coro):
@@ -224,7 +224,7 @@ def test_reconnection_keeps_a_single_connection():
         try:
             await executor.execute(tool, {"period_months": 1, "top_n": 1})
             first = rpc.client._connection
-            subprocess.run(["rabbitmqctl", "-q", "close_all_connections", "test"], check=False,
+            subprocess.run(["rabbitmqctl", "-q", "close_all_connections", "test"], check=True,
                            capture_output=True, timeout=20)
             worker2 = await FakeWorker("w2", contract).start()  # le faux worker est coupé lui aussi
             try:
@@ -259,3 +259,26 @@ def test_health_does_not_create_missing_queues():
         await conn.close()
         return count, created
     assert run(scenario()) == (0, False)
+
+
+@pytest.mark.skipif(not shutil.which("rabbitmqctl"), reason="rabbitmqctl absent")
+def test_missing_work_queue_is_restored_after_reconnect():
+    async def scenario():
+        name = "analysis.review.restore"
+        # Establish the same cached routing declaration as a normal request.
+        with pytest.raises(TimeoutError):
+            await rpc.client.call(name, {}, timeout=0.1)
+        connection = rpc.client._connection
+        async with connection.channel() as admin:
+            await admin.queue_delete(name)
+        restored = asyncio.Event()
+        connection.reconnect_callbacks.add(lambda *_: restored.set())
+        subprocess.run(["rabbitmqctl", "-q", "close_all_connections", "test"], check=True,
+                       capture_output=True, timeout=20)
+        await asyncio.wait_for(restored.wait(), timeout=30)
+        with pytest.raises(TimeoutError):
+            await rpc.client.call(name, {}, timeout=0.1)
+        async with connection.channel() as admin:
+            await admin.declare_queue(name, passive=True, robust=False)
+            await admin.queue_delete(name)
+    run(scenario())
