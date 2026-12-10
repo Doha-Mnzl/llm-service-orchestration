@@ -239,7 +239,7 @@ python scripts/partie3_demo.py stop       # arrête tout ; la base est conservé
 Pour repartir de zéro, supprimer la base de test (`drop database lso_demo_p25_test`) ou en choisir une
 autre avec `--database`.
 
-## Ce qui n'est pas démontrable aujourd'hui
+## Limites de la démonstration du 8 décembre 2026
 
 - Le scénario « retirer / remplacer » de bout en bout : il attend le worker Analysis et RabbitMQ.
 - Valider une proposition issue de l'orchestrateur **réel** : sans Analysis il n'en produit pas.

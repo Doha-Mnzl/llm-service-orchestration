@@ -117,7 +117,7 @@ Exécutée sur la base neuve `lso_demo_p25_test`, voir le [guide](guide-demo.md)
 | Panne d'Inventory puis rétablissement | `partial` pendant la panne ; `ok` après |
 | `--reset` sans consentement sur base peuplée | refusé (code 1), base intacte, `verify` OK |
 
-## Non testé ou bloqué
+## Non testé lors de la validation du 8 décembre 2026
 
 | Élément | Raison |
 |---|---|

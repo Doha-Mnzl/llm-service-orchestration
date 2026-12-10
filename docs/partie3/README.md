@@ -6,7 +6,7 @@ La Partie 3 fournit les **données** fictives, les **trois services métier** (v
 avec décisions) et l'**interface Streamlit**. L'orchestrateur (Partie 2) et le futur worker Analysis
 (Partie 1) la consomment.
 
-État de ce document : branche `fix/services-frontend`, rédigé à partir du code du dépôt. Chaque
+État de référence : PR #13 fusionnée dans `develop` (`33da463`). Documentation rédigée à partir du code du dépôt. Chaque
 commande et chaque réponse citée a été exécutée (voir [tests.md](tests.md)).
 
 | Document | Contenu |
@@ -57,9 +57,9 @@ Règles appliquées dans le code :
 
 | Avec | Ce que la Partie 3 fournit | État vérifié |
 |---|---|---|
-| Orchestrateur (Partie 2) | Routes de [api.md](api.md) ; les 4 outils de lecture et `record_decision` fonctionnent sur les vrais services | Intégré : démonstration du [guide](guide-demo.md) |
-| Analysis (Partie 1) | Tendances, marges, stocks, candidats (`/catalog/candidates/{id}`) | **Non intégré** : le worker et RabbitMQ sont absents, le scénario « retirer / remplacer » s'arrête proprement |
-| Docker Compose (Partie 1) | Proposition [compose-proposition.yml](compose-proposition.yml) | **Non intégré** : `docker-compose.yml` est un squelette de deux lignes de commentaires (aucun service défini) |
+| Orchestrateur (Partie 2) | Routes de [api.md](api.md) ; les 5 outils de lecture et `record_decision` fonctionnent sur les vrais services | Intégré : démonstration du [guide](guide-demo.md) |
+| Analysis (Partie 1) | Tendances, marges, stocks, candidats (`/catalog/candidates/{id}`) | **Non intégré** : implémentation disponible sur les branches dédiées ; intégration dans `develop` en attente |
+| Docker Compose (Partie 1) | Proposition [compose-proposition.yml](compose-proposition.yml) | **Non intégré** : configuration disponible sur `feature/infra-analysis-v2` ; validation collective en attente |
 
 ## Installation
 

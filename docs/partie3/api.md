@@ -219,4 +219,4 @@ n'a plus d'usage avec la Partie 2 actuelle.
 | `get_stock_levels`, `get_stock_alerts` | `GET /stocks`, `GET /stocks/alerts` |
 | `search_supplier_catalog` | `GET /catalog/search` |
 | `record_decision` | `POST /decisions` (validation humaine requise) |
-| `find_underperforming_products`, `find_replacements` | file RabbitMQ Analysis : **non branchée** |
+| `find_underperforming_products`, `find_replacements` | RPC RabbitMQ : PR #11 et correctifs #16 en attente d'intégration |

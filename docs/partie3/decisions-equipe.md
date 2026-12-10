@@ -96,6 +96,10 @@ L'orchestrateur et son contrat n'ont **pas** été modifiés par la Partie 3. Co
 
 ## 4. À transmettre à Zakaria (Partie 1, infra et Analysis)
 
+Constats historiques du 8 décembre 2026. Depuis, des correctifs
+sont disponibles sur `feature/infra-analysis-v2`.
+Leur intégration et leur validation collective restent en attente.
+
 | # | Constat | Proposition |
 |---|---|---|
 | 1 | Le worker Analysis et RabbitMQ sont absents : `services/analysis/` ne contient qu'un README et les outils `find_underperforming_products` et `find_replacements` échouent avec « appel RabbitMQ pas encore branché » | Brancher le worker ; lire les données par REST (D-2) |
