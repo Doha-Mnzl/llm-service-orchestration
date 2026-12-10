@@ -1,0 +1,32 @@
+%%{init: {"theme":"base","flowchart":{"curve":"linear","nodeSpacing":35,"rankSpacing":45},"themeVariables":{"fontFamily":"Arial","fontSize":"15px"}}}%%
+flowchart TD
+    U([Responsable du magasin])
+    UI["Interface Streamlit :8501"]
+    O["Orchestrateur FastAPI :8000"]
+    L["LLM"]
+    Q[("RabbitMQ")]
+    A["Analysis Worker"]
+    S["Services métier REST<br/>Sales :8001<br/>Inventory :8002<br/>Catalog :8003"]
+    DB[("PostgreSQL<br/>sales · inventory · catalog")]
+    G["Migrations et générateur"]
+
+    U --> UI
+    UI -->|"Chat et validation humaine"| O
+    O <-->|"Appels LLM"| L
+    O -->|"REST"| S
+    UI -->|"Lecture seule"| S
+    O <-.->|"RPC"| Q
+    Q <-.-> A
+    A -.->|"REST"| S
+    S --> DB
+    G --> DB
+
+    classDef partie3 fill:#ecfdf5,stroke:#059669,color:#064e3b
+    classDef partie2 fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
+    classDef partie1 fill:#fff7ed,stroke:#ea580c,color:#7c2d12
+    classDef infra fill:#f8fafc,stroke:#475569,color:#0f172a
+
+    class UI,S,G partie3
+    class O,L partie2
+    class Q,A partie1
+    class DB infra

@@ -24,47 +24,22 @@ README par composant : [ventes](../../services/sales/README.md) ·
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    U([Responsable du magasin]) --> UI
+![Architecture du système distribué](architecture.png)
 
-    subgraph P3["Partie 3"]
-        UI["Interface Streamlit<br/>:8501"]
-        subgraph SVC["Services Partie 3"]
-            direction LR
-            S["Ventes<br/>:8001"]
-            I["Stocks<br/>:8002"]
-            C["Catalogue et décisions<br/>:8003"]
-        end
-        G[["data.migrate<br/>data.generate<br/>data.verify"]]
-    end
+[Version SVG](architecture.svg) · [Source Mermaid](architecture.mmd)
 
-    subgraph P2["Partie 2"]
-        O["Orchestrateur FastAPI<br/>:8000"]
-        L["LLM<br/>fake, Groq ou Ollama"]
-    end
+### Légende
 
-    subgraph P1["Partie 1 : absente à ce jour"]
-        Q[("RabbitMQ")]
-        A["Worker Analysis"]
-    end
+- Vert : Partie 3 — données, services et interface.
+- Bleu : Partie 2 — orchestration et LLM.
+- Orange : Partie 1 — RabbitMQ et Analysis.
+- Gris : infrastructure PostgreSQL partagée.
+- Traits pleins : interactions implémentées.
+- Pointillés : intégrations en attente sur develop.
 
-    DB[("PostgreSQL")]
-
-    UI -- "POST /chat, POST /actions/id/decision<br/>GET /health, /services/health" --> O
-    UI -. "GET seulement, tableaux de bord (D-5)" .-> SVC
-    O <--> L
-    O -- "GET /sales, /stocks, /catalog/search<br/>POST /decisions avec jeton et Idempotency-Key" --> SVC
-    O -. "RPC prévu, non branché" .-> Q
-    Q -.-> A
-    A -. "lecture REST prévue (D-2)" .-> SVC
-    SVC -- "un schéma par service :<br/>sales, inventory, catalog" --> DB
-    G -- "migrations, seed reproductible" --> DB
-```
-
-Les traits pleins existent dans le code et sont testés. Les pointillés vers Analysis et RabbitMQ
-décrivent la cible : l'outil `find_underperforming_products` lève aujourd'hui
-`ConnectionError : appel RabbitMQ pas encore branché` (`orchestrator/executor.py`).
+Le diagramme représente l'architecture cible du système.
+Les lectures directes de Streamlit sont optionnelles et limitées aux opérations GET.
+Les décisions passent par l'orchestrateur et sont enregistrées dans le catalogue après validation humaine.
 
 Règles appliquées dans le code :
 
