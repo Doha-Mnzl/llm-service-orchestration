@@ -1,0 +1,13 @@
+
+.git
+.gitignore
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+.venv/
+venv/
+.env
+.env.*
+.vscode/
+/data/Retail Transactions and Stocks Data/
+/data/raw/
