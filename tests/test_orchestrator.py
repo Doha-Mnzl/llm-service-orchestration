@@ -271,3 +271,28 @@ def test_etat_des_files_d_analyse_separees(monkeypatch):
     assert health["analysis.underperforming"] == "up (2 workers)"
     assert health["analysis.replacements"] == "no worker"
     assert health["analysis"] == "no worker"  # une file sans worker bloque l'analyse
+
+
+@pytest.mark.parametrize("limit", [1, 2])
+def test_stopped_batch_cannot_confirm_proposal(monkeypatch, limit):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from orchestrator.llm import LLMStep, ToolCall
+
+    other = chat("Quels produits retirer ?")["pending_actions"][0]["action_id"]
+    args = {"product_id": "P001", "action": "remove", "reason": "test"}
+    step = LLMStep(tool_calls=[ToolCall("write", "record_decision", args),
+                               ToolCall("read", "get_sales_summary", {})])
+    monkeypatch.setattr(agent, "get_llm", lambda: SimpleNamespace(next_step=AsyncMock(return_value=step)))
+    monkeypatch.setattr(agent.settings, "max_tool_calls", limit)
+    monkeypatch.setattr(agent, "execute", AsyncMock(side_effect=executor.ServiceUnavailable("sales", "test", 1)))
+    class FixedID:
+        hex = "abcd1234"
+    monkeypatch.setattr(agent.uuid, "uuid4", FixedID)
+    response = chat("test")
+    assert response["status"] == "stopped"
+    assert not response["pending_actions"]
+    assert set(agent.PENDING) == {other}
+    assert decide("abcd1234", True).status_code == 404
+    assert [entry["tool"] for entry in response["trace"]] == ["record_decision", "get_sales_summary"]
+    assert response["trace"][0]["status"] == "rejected"
