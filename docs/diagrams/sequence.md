@@ -34,9 +34,12 @@ sequenceDiagram
         else Outil d'analyse (file RabbitMQ)
             O->>Q: Message persistant (reply_to, correlation_id, expiration 15 s)
             Q->>W: Tâche donnée à un worker libre
-            W->>V: Lit les ventes (API REST)
-            W->>S: Lit les stocks (API REST, par lots de 50)
-            W->>C: Cherche les candidats de remplacement
+            alt analysis.underperforming
+                W->>V: Lit les ventes
+                W->>S: Lit les stocks par lots de 50
+            else analysis.replacements
+                W->>C: Cherche les candidats de remplacement
+            end
             W-->>Q: Réponse (même correlation_id)
             Q-->>O: Résultat de l'analyse
         end
@@ -53,7 +56,7 @@ sequenceDiagram
     UI->>O: POST /actions/{id}/decision {approved, decided_by}
     O->>C: POST décision<br/>Authorization: Bearer CATALOG_TOKEN<br/>Idempotency-Key: id de l'action
     C-->>O: Décision enregistrée
-    O-->>UI: Statut ok
+    O-->>UI: executed (approbation) ou refused (refus)
     UI-->>R: Confirmation
 ```
 
