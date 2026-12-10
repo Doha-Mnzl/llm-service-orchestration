@@ -75,15 +75,23 @@ async def services_health():
                 out[name] = "up" if r.status_code == 200 else f"error {r.status_code}"
             except httpx.HTTPError:
                 out[name] = "down"
-    out["analysis"] = await _analysis_health()
+    out.update(await _analysis_health())
     return out
 
 
-async def _analysis_health() -> str:
-    """Workers abonnés aux files d'analyse : « up (2 workers) », « no worker » ou « down »."""
+def _workers_label(n: int) -> str:
+    return f"up ({n} worker{'s' if n > 1 else ''})" if n else "no worker"
+
+
+async def _analysis_health() -> dict[str, str]:
+    """Workers abonnés à chaque file d'analyse, plus une synthèse « analysis ».
+
+    « analysis » vaut le plus petit des deux nombres : une file sans worker suffit à bloquer l'analyse.
+    """
     try:
-        counts = [await asyncio.wait_for(rpc.client.consumers(q), timeout=3) for q in rpc.EXPECTED_FIELD]
+        counts = {q: await asyncio.wait_for(rpc.client.consumers(q), timeout=3) for q in rpc.EXPECTED_FIELD}
     except Exception:  # RabbitMQ injoignable : on le signale sans faire échouer la route
-        return "down (RabbitMQ)"
-    workers = min(counts)
-    return f"up ({workers} worker{'s' if workers > 1 else ''})" if workers else "no worker"
+        return {"analysis": "down (RabbitMQ)"}
+    out = {"analysis": _workers_label(min(counts.values()))}
+    out.update({queue: _workers_label(n) for queue, n in counts.items()})
+    return out

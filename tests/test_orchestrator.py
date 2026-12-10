@@ -197,3 +197,77 @@ def test_question_stock():
     res = chat("Quels produits sont en rupture ?")
     assert [t["tool"] for t in res["trace"]] == ["get_stock_alerts"]
     assert res["status"] == "ok"
+
+
+# --- Exécution parallèle des appels d'une même étape (revue de Zakaria, PR #11) ---------------------
+
+from orchestrator.llm import LLMStep, ToolCall  # noqa: E402
+
+
+class ScriptedLLM:
+    """LLM de test : renvoie les étapes prévues, une par appel."""
+
+    name = "scripted"
+
+    def __init__(self, steps):
+        self.steps = list(steps)
+
+    async def next_step(self, messages):
+        return self.steps.pop(0)
+
+
+def _slow_execute(delay=0.3, fail=None):
+    async def fake_execute(tool, args, headers=None):
+        await asyncio.sleep(delay)
+        if fail and tool.service in fail:
+            raise executor.ServiceUnavailable(tool.service, "panne simulée", 3)
+        return {"tool": tool.name, "args": args}, 1
+    return fake_execute
+
+
+def test_appels_d_une_etape_executes_en_parallele(monkeypatch):
+    calls = [ToolCall("c1", "find_replacements", {"product_id": "P001"}),
+             ToolCall("c2", "drop_database", {}),  # refusé : sa place reste dans l'ordre
+             ToolCall("c3", "find_replacements", {"product_id": "P002"}),
+             ToolCall("c4", "get_stock_levels", {"product_ids": ["P001", "P002"]})]
+    llm = ScriptedLLM([LLMStep(tool_calls=calls), LLMStep(text="fini")])
+    monkeypatch.setattr(agent, "get_llm", lambda: llm)
+    monkeypatch.setattr(agent, "execute", _slow_execute(0.3))
+
+    import time
+    t0 = time.perf_counter()
+    res = chat("question")
+    elapsed = time.perf_counter() - t0
+
+    assert elapsed < 0.6, f"3 appels de 0,3 s doivent durer ~0,3 s, pas {elapsed:.2f} s"
+    assert [t["tool"] for t in res["trace"]] == ["find_replacements", "drop_database",
+                                                 "find_replacements", "get_stock_levels"]
+    assert [t["status"] for t in res["trace"]] == ["ok", "rejected", "ok", "ok"]
+    assert res["status"] == "ok"
+
+
+def test_panne_critique_pendant_des_appels_paralleles(monkeypatch):
+    calls = [ToolCall("c1", "get_stock_levels", {"product_ids": ["P001"]}),
+             ToolCall("c2", "find_replacements", {"product_id": "P001"})]
+    llm = ScriptedLLM([LLMStep(tool_calls=calls), LLMStep(text="ne doit pas être atteint")])
+    monkeypatch.setattr(agent, "get_llm", lambda: llm)
+    monkeypatch.setattr(agent, "execute", _slow_execute(0.05, fail={"analysis"}))
+
+    res = chat("question")
+    assert res["status"] == "stopped"
+    assert "Aucune donnée n'a été inventée" in res["answer"]
+    assert [t["status"] for t in res["trace"]] == ["ok", "failed"]
+
+
+def test_etat_des_files_d_analyse_separees(monkeypatch):
+    from orchestrator import rpc
+
+    async def fake_consumers(queue):
+        return {"analysis.underperforming": 2, "analysis.replacements": 0}[queue]
+
+    settings.use_mock_services = False
+    monkeypatch.setattr(rpc.client, "consumers", fake_consumers)
+    health = client.get("/services/health").json()
+    assert health["analysis.underperforming"] == "up (2 workers)"
+    assert health["analysis.replacements"] == "no worker"
+    assert health["analysis"] == "no worker"  # une file sans worker bloque l'analyse
