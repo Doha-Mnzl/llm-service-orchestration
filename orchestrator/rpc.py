@@ -68,7 +68,9 @@ class AnalysisRpcClient:
         if future is not None and not future.done():  # une réponse tardive (demande abandonnée) est ignorée
             future.set_result(message.body)
 
-    async def call(self, queue: str, payload: dict, timeout: float) -> dict:
+    async def call(self, queue: str, payload: dict, timeout: float, correlation_id: str | None = None) -> dict:
+        """correlation_id : fourni par l'exécuteur et identique à chaque reprise, pour que le worker
+        reconnaisse une tâche déjà traitée (idempotence) au lieu de la refaire."""
         await self._ensure()
         assert self._channel is not None and self._reply_queue is not None
         if queue not in self._declared:
@@ -77,7 +79,9 @@ class AnalysisRpcClient:
             await self._channel.declare_queue(queue, durable=True)  # restaurée lors d’une reconnexion
             self._declared.add(queue)
 
-        correlation_id = uuid.uuid4().hex
+        correlation_id = correlation_id or uuid.uuid4().hex
+        if correlation_id in self._futures:  # reprise alors que l'essai précédent attend encore
+            self._futures.pop(correlation_id).cancel()
         future = asyncio.get_running_loop().create_future()
         self._futures[correlation_id] = future
         try:

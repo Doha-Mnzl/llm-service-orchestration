@@ -317,3 +317,49 @@ def test_remplacants_un_seul_choix_d_argument():
     finally:
         ag.get_llm = old
     assert res["trace"][0]["status"] == "rejected"
+
+
+# --- Idempotence RPC : même correlation_id à chaque reprise (revue de Manal, PR #11) ---------------
+
+def _rpc_flaky(monkeypatch, failures: int):
+    """Faux client RPC : échoue `failures` fois (coupure), puis répond. Note chaque correlation_id."""
+    from orchestrator import rpc
+    seen: list[tuple[str, str]] = []
+
+    async def fake_call(queue, payload, timeout, correlation_id=None):
+        seen.append((payload.get("product_id", "-"), correlation_id))
+        if len([s for s in seen if s[0] == payload.get("product_id", "-")]) <= failures:
+            raise ConnectionError("coupure simulée")
+        return {"items": []} if queue == "analysis.underperforming" else {"candidates": []}
+
+    settings.use_mock_services = False
+    monkeypatch.setattr(rpc.client, "call", fake_call)
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr(executor.asyncio, "sleep", lambda *_: real_sleep(0))
+    return seen
+
+
+def test_reprise_rpc_garde_le_meme_correlation_id(monkeypatch):
+    seen = _rpc_flaky(monkeypatch, failures=2)
+    _, attempts = asyncio.run(executor.execute(TOOLS["find_underperforming_products"], {"period_months": 1}))
+    assert attempts == 3
+    ids = {cid for _, cid in seen}
+    assert len(seen) == 3 and len(ids) == 1 and None not in ids  # 3 essais, un seul identifiant
+
+
+def test_deux_appels_distincts_ont_des_correlation_id_differents(monkeypatch):
+    seen = _rpc_flaky(monkeypatch, failures=0)
+    for _ in range(2):
+        asyncio.run(executor.execute(TOOLS["find_underperforming_products"], {"period_months": 1}))
+    assert seen[0][1] != seen[1][1]  # une nouvelle demande n'est pas confondue avec la précédente
+
+
+def test_plusieurs_produits_un_identifiant_stable_par_produit(monkeypatch):
+    seen = _rpc_flaky(monkeypatch, failures=1)
+    asyncio.run(executor.execute(TOOLS["find_replacements"], {"product_ids": ["P001", "P003"]}))
+    by_product: dict[str, set] = {}
+    for pid, cid in seen:
+        by_product.setdefault(pid, set()).add(cid)
+    # chaque produit garde son identifiant d'un essai à l'autre, et deux produits n'en partagent pas
+    assert all(len(ids) == 1 for ids in by_product.values())
+    assert by_product["P001"] != by_product["P003"]

@@ -6,6 +6,7 @@ dans agent.py. Ce module ne fait qu'appeler les services et signaler les pannes.
 
 import asyncio
 import time
+import uuid
 
 import aio_pika
 import aiormq
@@ -24,13 +25,14 @@ class ServiceUnavailable(Exception):
         self.attempts = attempts
 
 
-async def _call_once(tool: Tool, args: dict, headers: dict[str, str]) -> dict:
+async def _call_once(tool: Tool, args: dict, headers: dict[str, str], correlation_id: str = "") -> dict:
     # Plusieurs produits demandés en un seul appel d'outil : une requête par produit, toutes en
     # parallèle (les workers se partagent la file). Le LLM fait ainsi un seul aller-retour au lieu
     # d'un par produit, ce qui évite la limite de jetons par minute de Groq.
     if tool.name == "find_replacements" and args.get("product_ids"):
         single = {k: v for k, v in args.items() if k != "product_ids"}
-        results = await asyncio.gather(*(_call_once(tool, {**single, "product_id": pid}, headers)
+        results = await asyncio.gather(*(_call_once(tool, {**single, "product_id": pid}, headers,
+                                                    f"{correlation_id}.{pid}" if correlation_id else "")
                                          for pid in args["product_ids"]))
         return {"results": [{"product_id": pid, **res} for pid, res in zip(args["product_ids"], results)]}
 
@@ -42,7 +44,8 @@ async def _call_once(tool: Tool, args: dict, headers: dict[str, str]) -> dict:
 
     if tool.method == "QUEUE":  # service d'analyse : RPC RabbitMQ (orchestrator/rpc.py)
         try:
-            return await rpc.client.call(tool.path, args, timeout=_timeout(tool))
+            return await rpc.client.call(tool.path, args, timeout=_timeout(tool),
+                                         correlation_id=correlation_id or None)
         except (aio_pika.exceptions.AMQPError, aiormq.exceptions.ChannelInvalidStateError) as e:
             raise ConnectionError(f"RabbitMQ : {e}") from e  # coupure ou reconnexion en cours : reprise
 
@@ -74,11 +77,14 @@ async def execute(tool: Tool, args: dict, headers: dict[str, str] | None = None)
     attempts = 0
     timeout = _timeout(tool)
     last_error = ""
+    # Un identifiant par appel d'outil, réutilisé à chaque reprise : le worker d'analyse s'en sert
+    # pour l'idempotence (une tâche rejouée renvoie le même résultat, sans écriture en double).
+    correlation_id = uuid.uuid4().hex if tool.method == "QUEUE" else ""
     for attempt in range(1 + settings.max_retries):
         attempts = attempt + 1
         try:
             # marge de 1 s : le délai propre à l'appel (HTTP ou RPC) se déclenche en premier
-            return await asyncio.wait_for(_call_once(tool, args, headers), timeout=timeout + 1), attempts
+            return await asyncio.wait_for(_call_once(tool, args, headers, correlation_id), timeout=timeout + 1), attempts
         except rpc.AnalysisReplyError as e:  # le worker a répondu par une erreur : la rejouer ne sert à rien
             raise ServiceUnavailable(tool.service, str(e), attempts) from e
         except (httpx.TransportError, ConnectionError, asyncio.TimeoutError) as e:
