@@ -1,6 +1,5 @@
 
 import os
-from pathlib import Path
 
 from sqlalchemy import create_engine, text
 
@@ -12,29 +11,10 @@ DATABASE_URL = os.getenv(
 
 engine = create_engine(
     DATABASE_URL,
+    connect_args={"connect_timeout": 2, "options": "-c statement_timeout=1500"},
+    pool_timeout=2,
     pool_pre_ping=True
 )
-
-MIGRATION_FILE = (
-    Path(__file__).parent / "migrations" / "001_init.sql"
-)
-
-
-def apply_migrations():
-    """Create the Analysis database tables from SQL migrations."""
-
-    if not MIGRATION_FILE.exists():
-        raise FileNotFoundError(
-            f"Migration file not found: {MIGRATION_FILE}"
-        )
-
-    sql_script = MIGRATION_FILE.read_text(encoding="utf-8")
-
-    with engine.begin() as connection:
-        connection.exec_driver_sql(sql_script)
-
-    print("Analysis database migration applied successfully!")
-
 
 def test_database():
     """Verify that the Analysis results table exists and is accessible."""
@@ -52,7 +32,6 @@ def test_database():
 
 if __name__ == "__main__":
     try:
-        apply_migrations()
         test_database()
 
     except Exception as error:

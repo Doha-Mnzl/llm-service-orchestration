@@ -1,91 +1,135 @@
 
 services:
   postgres:
+    networks:
+      - db_network
     image: postgres:16
     restart: unless-stopped
     environment:
-      POSTGRES_DB: lso
-      POSTGRES_USER: lso
-      POSTGRES_PASSWORD: lso
+      POSTGRES_DB: ${LSO_POSTGRES_DB:-lso}
+      POSTGRES_USER: ${LSO_POSTGRES_USER:-lso}
+      POSTGRES_PASSWORD: ${LSO_POSTGRES_PASSWORD:?required}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:${LSO_POSTGRES_PORT:-5433}:5432"
     volumes:
       - lso_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U lso -d lso"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  migrate:
+  provision:
+    networks:
+      - db_network
     build:
       context: .
       dockerfile: data/Dockerfile
     restart: "no"
-    command: sh -c "python -m data.migrate && python -m data.generate --seed 42 --if-empty"
+    command: python -m data.provision
     environment:
-      DATABASE_URL: postgresql://lso:lso@postgres:5432/lso
+      PGHOST: postgres
+      PGDATABASE: ${LSO_POSTGRES_DB:-lso}
+      PGUSER: ${LSO_POSTGRES_USER:-lso}
+      PGPASSWORD: ${LSO_POSTGRES_PASSWORD:?required}
+      LSO_MIGRATE_PASSWORD: ${LSO_MIGRATE_PASSWORD:?required}
+      LSO_SALES_PASSWORD: ${LSO_SALES_PASSWORD:?required}
+      LSO_INVENTORY_PASSWORD: ${LSO_INVENTORY_PASSWORD:?required}
+      LSO_CATALOG_PASSWORD: ${LSO_CATALOG_PASSWORD:?required}
+      LSO_ANALYSIS_PASSWORD: ${LSO_ANALYSIS_PASSWORD:?required}
     depends_on:
       postgres:
         condition: service_healthy
 
+  migrate:
+    networks:
+      - db_network
+    build:
+      context: .
+      dockerfile: data/Dockerfile
+    restart: "no"
+    command: sh -c "python -m data.migrate --runtime-grants && python -m data.generate --seed 42 --if-empty"
+    environment:
+      DATABASE_URL: postgresql://lso_migrate@postgres:5432/${LSO_POSTGRES_DB:-lso}
+      PGPASSWORD: ${LSO_MIGRATE_PASSWORD:?required}
+    depends_on:
+      provision:
+        condition: service_completed_successfully
+
   sales:
+    networks:
+      - api_network
+      - db_network
     build:
       context: .
       dockerfile: services/sales/Dockerfile
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://lso:lso@postgres:5432/lso
+      DATABASE_URL: postgresql://lso_sales@postgres:5432/${LSO_POSTGRES_DB:-lso}
+      PGPASSWORD: ${LSO_SALES_PASSWORD:?required}
     ports:
-      - "8001:8001"
+      - "127.0.0.1:${LSO_SALES_PORT:-8001}:8001"
     depends_on:
       migrate:
         condition: service_completed_successfully
 
   inventory:
+    networks:
+      - api_network
+      - db_network
     build:
       context: .
       dockerfile: services/inventory/Dockerfile
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://lso:lso@postgres:5432/lso
+      DATABASE_URL: postgresql://lso_inventory@postgres:5432/${LSO_POSTGRES_DB:-lso}
+      PGPASSWORD: ${LSO_INVENTORY_PASSWORD:?required}
     ports:
-      - "8002:8002"
+      - "127.0.0.1:${LSO_INVENTORY_PORT:-8002}:8002"
     depends_on:
       migrate:
         condition: service_completed_successfully
 
   catalog:
+    networks:
+      - api_network
+      - db_network
     build:
       context: .
       dockerfile: services/catalog/Dockerfile
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://lso:lso@postgres:5432/lso
+      DATABASE_URL: postgresql://lso_catalog@postgres:5432/${LSO_POSTGRES_DB:-lso}
+      PGPASSWORD: ${LSO_CATALOG_PASSWORD:?required}
       CATALOG_SERVICE_TOKENS: ${CATALOG_SERVICE_TOKENS}
     ports:
-      - "8003:8003"
+      - "127.0.0.1:${LSO_CATALOG_PORT:-8003}:8003"
     depends_on:
       migrate:
         condition: service_completed_successfully
 
   orchestrator:
+    networks:
+      - api_network
+      - broker_network
     build:
       context: .
       dockerfile: orchestrator/Dockerfile
     restart: unless-stopped
     environment:
-      LLM_PROVIDER: fake
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
       USE_MOCK_SERVICES: "false"
       SALES_URL: http://sales:8001
       INVENTORY_URL: http://inventory:8002
       CATALOG_URL: http://catalog:8003
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      RABBITMQ_URL: amqp://${LSO_RABBITMQ_USER:-guest}:${LSO_RABBITMQ_PASSWORD:-guest}@rabbitmq:5672/
       CATALOG_TOKEN: ${CATALOG_TOKEN:-${CATALOG_TOKEN_ORCHESTRATOR:-}}
       HTTP_TIMEOUT: "5"
       ANALYSIS_TIMEOUT: "15"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${LSO_ORCHESTRATOR_PORT:-8000}:8000"
     depends_on:
       sales:
         condition: service_healthy
@@ -97,6 +141,8 @@ services:
         condition: service_healthy
 
   frontend:
+    networks:
+      - api_network
     build:
       context: .
       dockerfile: frontend/Dockerfile
@@ -107,7 +153,7 @@ services:
       INVENTORY_URL: http://inventory:8002
       CATALOG_URL: http://catalog:8003
     ports:
-      - "8501:8501"
+      - "127.0.0.1:${LSO_FRONTEND_PORT:-8501}:8501"
     depends_on:
       orchestrator:
         condition: service_healthy
@@ -119,14 +165,18 @@ services:
         condition: service_healthy
 
   rabbitmq:
+    networks:
+      - broker_network
     image: rabbitmq:3-management
     hostname: rabbitmq
     restart: unless-stopped
     environment:
       RABBITMQ_NODENAME: rabbit@rabbitmq
+      RABBITMQ_DEFAULT_USER: ${LSO_RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${LSO_RABBITMQ_PASSWORD:-guest}
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "127.0.0.1:${LSO_RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${LSO_RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -136,13 +186,18 @@ services:
       retries: 5
 
   analysis:
+    stop_grace_period: 45s
+    networks:
+      - api_network
+      - db_network
+      - broker_network
     build:
       context: .
       dockerfile: services/analysis/Dockerfile
     restart: unless-stopped
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
       sales:
@@ -152,8 +207,9 @@ services:
       catalog:
         condition: service_healthy
     environment:
-      ANALYSIS_DATABASE_URL: postgresql+psycopg2://lso:lso@postgres:5432/lso
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      ANALYSIS_DATABASE_URL: postgresql+psycopg2://lso_analysis@postgres:5432/${LSO_POSTGRES_DB:-lso}
+      PGPASSWORD: ${LSO_ANALYSIS_PASSWORD:?required}
+      RABBITMQ_URL: amqp://${LSO_RABBITMQ_USER:-guest}:${LSO_RABBITMQ_PASSWORD:-guest}@rabbitmq:5672/
       SALES_URL: http://sales:8001
       INVENTORY_URL: http://inventory:8002
       CATALOG_URL: http://catalog:8003
@@ -162,3 +218,11 @@ services:
 volumes:
   lso_postgres_data:
   rabbitmq_data:
+
+networks:
+  api_network:
+    driver: bridge
+  db_network:
+    driver: bridge
+  broker_network:
+    driver: bridge

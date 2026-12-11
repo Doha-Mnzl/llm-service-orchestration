@@ -150,5 +150,29 @@ def test_concurrent_migrations_are_serialized(migrated_db):
     with ThreadPoolExecutor(3) as pool:
         results = list(pool.map(lambda _: migrate.migrate(migrated_db), range(3)))
     applied = sorted(m for r in results for m in r)
-    assert applied == sorted(f"{s}/{f.name}" for s in migrate.SERVICES for f in migrate._files(s))
+    assert applied == sorted(f"{s}/{f.name}" for s in migrate.RESET_SCHEMAS for f in migrate._files(s))
     assert _tables(migrated_db) == EXPECTED_TABLES
+
+
+def test_analysis_history_and_checksums_survive_scoped_reset(migrated_db):
+    with psycopg.connect(migrated_db) as conn:
+        marker = conn.execute("""
+            INSERT INTO public.analysis_results (product_id, metric, recommendation)
+            VALUES ('P101', 'migration-test', 'preserve') RETURNING id
+        """).fetchone()[0]
+        def ledger():
+            return conn.execute("""
+                SELECT version, checksum, applied_at FROM public.schema_migrations
+                WHERE service = 'analysis' ORDER BY version
+            """).fetchall()
+        before = ledger()
+        assert [row[0] for row in before] == ["001_init.sql", "002_rpc_results.sql", "003_rpc_request_metadata.sql"]
+        conn.commit()
+        try:
+            migrate.reset(migrated_db, allow_data_loss=True)
+            migrate.migrate(migrated_db)
+            assert ledger() == before
+            assert conn.execute("SELECT recommendation FROM public.analysis_results WHERE id=%s",
+                                (marker,)).fetchone() == ("preserve",)
+        finally:
+            conn.execute("DELETE FROM public.analysis_results WHERE id=%s", (marker,))

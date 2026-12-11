@@ -1,18 +1,26 @@
-﻿
+
 import os
 import json
 import re
 import pika
+import queue
+import time
+from contextlib import ExitStack
 import traceback
 import asyncio
 import threading
+import signal
+
+from pika.adapters.utils.connection_workflow import AMQPConnectionWorkflowFailed
 
 from services.analysis.analyzer import find_underperforming_products
 from services.analysis.clients import get_replacement_candidates
-from services.analysis.database import apply_migrations
+from services.analysis.healthcheck import LEASE
 
 
 # RabbitMQ configuration
+PROCESS_TIMEOUT = 3.5
+CONFIRM_TIMEOUT = 1.0
 RABBITMQ_URL = os.getenv(
     "RABBITMQ_URL",
     "amqp://guest:guest@localhost:5672/"
@@ -24,7 +32,7 @@ QUEUES = [
 ]
 
 
-def process_message(queue_name, body):
+def process_message(queue_name, body, correlation_id=None):
     """Process analysis requests received through RabbitMQ."""
 
     try:
@@ -47,12 +55,13 @@ def process_message(queue_name, body):
 
             print("Starting underperforming products analysis...")
 
-            result = asyncio.run(
+            result = asyncio.run(asyncio.wait_for(
                 find_underperforming_products(
                     period_months=period_months,
-                    top_n=top_n
-                )
-            )
+                    top_n=top_n,
+                    correlation_id=correlation_id,
+                ), timeout=PROCESS_TIMEOUT
+            ))
 
             print("Analysis completed successfully!")
             return result
@@ -74,12 +83,12 @@ def process_message(queue_name, body):
 
             print(f"Searching replacement candidates for {product_id}...")
 
-            catalog_response = asyncio.run(
+            catalog_response = asyncio.run(asyncio.wait_for(
                 get_replacement_candidates(
                     product_id=product_id,
                     limit=max_results
-                )
-            )
+                ), timeout=PROCESS_TIMEOUT
+            ))
 
             if not isinstance(catalog_response, dict):
                 raise ValueError("Invalid response from Catalog API")
@@ -121,112 +130,101 @@ def process_message(queue_name, body):
         }
 
 
-def start_worker():
-    """Start the RabbitMQ worker using Pika's thread-safe Connection."""
+def valid_rpc_field(value):
+    """RPC properties are AMQP short strings; PostgreSQL text also excludes NUL."""
+    return (isinstance(value, str) and bool(value.strip()) and "\x00" not in value
+            and len(value.encode("utf-8")) <= 255)
 
-    shutdown_event = threading.Event()
 
-    def on_connection_closed(connection, reason):
-        print("RabbitMQ connection closed:", reason)
-        shutdown_event.set()
+def consume_session(shutdown_event):
+    """Drain accepted deliveries on shutdown. Recreate the session on transport loss."""
+    lost = threading.Event()
+    confirmations = queue.Queue()
+    returned = threading.Event()
 
-    connection = pika.Connection(
-        pika.URLParameters(RABBITMQ_URL),
-        on_close_callback=on_connection_closed
-    )
+    def invalidate(*_):
+        lost.set()
+        LEASE.unlink(missing_ok=True)
 
-    channel = None
+    def confirm(frame):
+        confirmations.put(isinstance(frame.method, pika.spec.Basic.Ack))
 
-    try:
+    with ExitStack() as cleanup:
+        params = pika.URLParameters(RABBITMQ_URL)
+        params.stack_timeout = 4
+        params.socket_timeout = 2
+        connection = pika.Connection(params, on_close_callback=invalidate)
+        cleanup.callback(lambda: connection.is_open and connection.close(timeout=5))
+        publisher = connection.channel()
+        cleanup.callback(lambda: publisher.is_open and publisher.close(timeout=3))
+        publisher.add_on_return_callback(lambda *_: returned.set())
+        publisher.confirm_delivery(confirm)
         channel = connection.channel()
-
-        for queue_name in QUEUES:
-            channel.queue_declare(
-                queue=queue_name,
-                durable=True
-            )
-
-        print("Analysis Worker is running!")
-        print(f"Connected to RabbitMQ using {RABBITMQ_URL.split('@')[-1]}")
-        print("Listening to:")
-
-        for queue_name in QUEUES:
-            print("-", queue_name)
+        # LIFO: drain deliveries before closing the independent confirmation channel.
+        cleanup.callback(lambda: channel.is_open and channel.close(timeout=25))
+        channel.add_on_cancel_callback(invalidate)
 
         def callback(ch, method, properties, body):
-
+            if lost.is_set():
+                return  # Closing this channel requeues outstanding deliveries.
             try:
-                result = process_message(
-                    method.routing_key,
-                    body
+                if not all(valid_rpc_field(v) for v in (properties.correlation_id, properties.reply_to)):
+                    print("Rejecting invalid RPC envelope")
+                    ch.basic_reject(delivery_tag=method.delivery_tag, requeue=False)
+                    return
+                result = process_message(method.routing_key, body, properties.correlation_id)
+                # Pika dispatches deliveries sequentially on this channel. At most
+                # one publish is outstanding. Basic.Return precedes its confirm.
+                returned.clear()
+                publisher.basic_publish(
+                    exchange="", routing_key=properties.reply_to,
+                    properties=pika.BasicProperties(correlation_id=properties.correlation_id,
+                                                   content_type="application/json"),
+                    body=json.dumps(result).encode(), mandatory=True,
                 )
-
-                if properties.reply_to and properties.correlation_id:
-
-                    ch.basic_publish(
-                        exchange="",
-                        routing_key=properties.reply_to,
-                        properties=pika.BasicProperties(
-                            correlation_id=properties.correlation_id,
-                            content_type="application/json"
-                        ),
-                        body=json.dumps(result).encode("utf-8")
-                    )
-
-                    print("RPC response sent!")
-
-                else:
-                    print("Warning: RPC reply information is missing.")
-
-                ch.basic_ack(
-                    delivery_tag=method.delivery_tag
-                )
-
+                if not confirmations.get(timeout=CONFIRM_TIMEOUT):
+                    raise RuntimeError("broker rejected RPC reply")
+                if returned.is_set():
+                    print("RPC reply queue no longer exists; settling request")
+                ch.basic_ack(delivery_tag=method.delivery_tag)
             except Exception as error:
-
-                print("Worker callback error:", repr(error))
-                traceback.print_exc()
-
-                ch.basic_nack(
-                    delivery_tag=method.delivery_tag,
-                    requeue=False
-                )
+                print("RPC delivery interrupted:", type(error).__name__)
+                invalidate()
 
         channel.basic_qos(prefetch_count=1)
+        for name in QUEUES:
+            channel.queue_declare(queue=name, durable=True)
+            channel.basic_consume(queue=name, on_message_callback=callback, auto_ack=False)
+        try:
+            while not shutdown_event.is_set() and not lost.is_set():
+                if not (connection.is_open and channel.is_open and publisher.is_open):
+                    break
+                LEASE.touch()
+                shutdown_event.wait(0.25)
+        finally:
+            LEASE.unlink(missing_ok=True)
 
-        for queue_name in QUEUES:
-            channel.basic_consume(
-                queue=queue_name,
-                on_message_callback=callback,
-                auto_ack=False
-            )
 
-        # pika.Connection runs its I/O loop in a background thread.
-        # Wait here until shutdown or connection closure.
-        shutdown_event.wait()
-
-    finally:
-        if channel is not None and channel.is_open:
-            channel.close()
-
-        if connection.is_open:
-            connection.close()
+def start_worker(shutdown_event=None):
+    if shutdown_event is None:
+        shutdown_event = threading.Event()
+    LEASE.unlink(missing_ok=True)
+    delay = 0.5
+    while not shutdown_event.is_set():
+        started = time.monotonic()
+        try:
+            consume_session(shutdown_event)
+        except (pika.exceptions.AMQPError, AMQPConnectionWorkflowFailed, OSError) as error:
+            print("RabbitMQ session unavailable:", type(error).__name__)
+        if time.monotonic() - started >= 10:
+            delay = 0.5
+        if shutdown_event.wait(delay):
+            break
+        delay = min(5, delay * 2)
 
 
 if __name__ == "__main__":
-
-    try:
-        print("Applying Analysis database migrations...")
-        apply_migrations()
-
-        print("Analysis database is ready!")
-
-        start_worker()
-
-    except KeyboardInterrupt:
-        print("\nAnalysis Worker stopped.")
-
-    except Exception as error:
-        print("\nWorker error type:", type(error).__name__)
-        print("Worker error details:", repr(error))
-        traceback.print_exc()
+    shutdown = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: shutdown.set())
+    signal.signal(signal.SIGINT, lambda *_: shutdown.set())
+    start_worker(shutdown)

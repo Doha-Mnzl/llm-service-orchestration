@@ -11,3 +11,7 @@ venv/
 .vscode/
 /data/Retail Transactions and Stocks Data/
 /data/raw/
+
+# Nested environment files
+**/.env
+**/.env.*

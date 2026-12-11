@@ -1,6 +1,6 @@
 
 import asyncio
-from unittest.mock import AsyncMock, patch
+from unittest.mock import ANY, AsyncMock, patch
 
 from services.analysis.analyzer import find_underperforming_products
 
@@ -75,8 +75,8 @@ def test_find_underperforming_products():
         assert product["score"] == 62.75
         assert product["stock"]["available"] == 15
 
-        mock_sales.assert_awaited_once_with(6)
-        mock_stock.assert_awaited_once_with(["P001", "P002"])
+        mock_sales.assert_awaited_once_with(6, client=ANY)
+        mock_stock.assert_awaited_once_with(["P001", "P002"], client=mock_sales.await_args.kwargs["client"])
         mock_begin.assert_called_once()
         mock_connection.execute.assert_called_once()
 

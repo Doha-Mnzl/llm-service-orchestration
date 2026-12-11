@@ -127,12 +127,13 @@ Des index sont créés sur `product_id`, `created_at` et `metric` afin d'amélio
 Installer les dépendances :
 
 ```bash
-pip install -r services/analysis/requirements.txt
+pip install -r services/analysis/requirements.txt -r data/requirements.txt
 ```
 
-Lancer les migrations et vérifier la connexion à PostgreSQL :
+Configurer `DATABASE_URL` (psycopg) et `ANALYSIS_DATABASE_URL` (SQLAlchemy) pour la même base, puis appliquer les migrations versionnées et vérifier la connexion. Dans Compose, le service `migrate` termine cette étape avant le lancement des workers.
 
 ```bash
+python -m data.migrate
 python -m services.analysis.database
 ```
 
@@ -161,7 +162,7 @@ docker compose up -d analysis
 Consulter les logs :
 
 ```bash
-docker logs -f analysis_worker
+docker compose logs -f analysis
 ```
 
 Arrêter le service :
@@ -218,11 +219,21 @@ Exemple du résultat obtenu :
 
 Le Worker utilise le mécanisme RabbitMQ RPC :
 
-1. L'Orchestrateur envoie une demande dans la queue correspondante.
+1. Le client RPC envoie une demande dans la file correspondante.
 2. Le Worker reçoit et traite la demande.
 3. Le Worker retourne le résultat dans la queue de réponse indiquée par `reply_to`.
 4. Le `correlation_id` permet d'associer la réponse à la demande initiale.
-5. Le Worker confirme le traitement du message avec `ACK`.
+5. Après confirmation de publication par RabbitMQ, le worker acquitte la demande. Si la file de réponse a disparu, il journalise le retour et acquitte la demande.
+
+Utiliser un identifiant de corrélation unique par requête logique et conserver cet identifiant lors des reprises. Pour `analysis.underperforming`, la réponse et les écritures métier partagent une transaction PostgreSQL. Une redelivery rejoue la réponse enregistrée. Une panne après publication peut donner deux réponses portant le même identifiant. Le client doit accepter la première et ignorer la suivante.
+
+Le worker vérifie `correlation_id` et `reply_to` avant le traitement. Il rejette sans remise en file une demande dont l’une de ces propriétés est absente ou invalide. Pour les nouvelles réponses persistées, il associe l’identifiant à l’empreinte SHA-256 des arguments effectifs (`period_months` et `top_n`, valeur par défaut comprise). Un conflit renvoie une erreur RPC et préserve la première réponse, y compris entre deux workers concurrents.
+
+La migration additive 003 conserve les réponses antérieures. Leur `top_n` initial ne peut pas toujours être déduit du résultat : leur empreinte reste inconnue et toute réutilisation de leur identifiant renvoie une erreur. Pour ces lignes, `created_at` indique la date de migration. Pour les nouvelles lignes, il indique la date de la transaction. Aucune purge automatique n’est configurée. Lors de la mise à niveau, arrêter les anciens workers avant la migration puis démarrer ceux qui fournissent l’empreinte.
+
+**Intégration, PR #16.** L’orchestrateur génère un nouveau `correlation_id` à chaque tentative. Une reprise applicative peut donc encore créer une seconde écriture. La correction côté orchestrateur, prévue après intégration RPC, devra générer l’identifiant une seule fois par demande logique et le réutiliser à chaque tentative.
+
+Chaque réplique renouvelle sa sonde locale lorsque ses deux consommateurs sont inscrits. En cas de coupure, elle rétablit sa session avec un délai de reprise plafonné à 5 s. À la réception de SIGTERM, elle retire sa disponibilité et laisse le canal terminer les livraisons acceptées pendant 25 s au maximum. Compose accorde 45 s à l’arrêt.
 
 ## État actuel et limitations
 
