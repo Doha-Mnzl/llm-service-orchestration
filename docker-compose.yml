@@ -81,7 +81,7 @@ services:
       INVENTORY_URL: http://inventory:8002
       CATALOG_URL: http://catalog:8003
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
-      CATALOG_TOKEN: ${CATALOG_TOKEN_ORCHESTRATOR}
+      CATALOG_TOKEN: ${CATALOG_TOKEN:-${CATALOG_TOKEN_ORCHESTRATOR:-}}
       HTTP_TIMEOUT: "5"
       ANALYSIS_TIMEOUT: "15"
     ports:
@@ -130,7 +130,7 @@ services:
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 10s
       timeout: 5s
       retries: 5
