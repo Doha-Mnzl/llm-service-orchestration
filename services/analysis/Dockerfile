@@ -19,4 +19,7 @@ RUN groupadd --gid 10001 app \
 ENV HOME=/home/app
 USER app
 
+HEALTHCHECK --interval=3s --timeout=2s --start-period=5s --retries=2 \
+  CMD python -m services.analysis.healthcheck
+
 CMD ["python", "-m", "services.analysis.analysis_worker"]

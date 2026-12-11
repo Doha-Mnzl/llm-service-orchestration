@@ -160,6 +160,7 @@ services:
       retries: 5
 
   analysis:
+    stop_grace_period: 45s
     networks:
       - api_network
       - db_network
@@ -169,8 +170,8 @@ services:
       dockerfile: services/analysis/Dockerfile
     restart: unless-stopped
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
       sales:

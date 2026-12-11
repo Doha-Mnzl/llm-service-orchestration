@@ -26,7 +26,8 @@ from psycopg import sql
 
 ROOT = Path(__file__).resolve().parent.parent
 # Ordre d'application : aucun schéma ne dépend d'un autre, l'ordre est seulement stable.
-SERVICES = ("catalog", "sales", "inventory")
+RESET_SCHEMAS = ("catalog", "sales", "inventory")
+SERVICES = (*RESET_SCHEMAS, "analysis")
 DEFAULT_URL = "postgresql://lso:lso@localhost:5432/lso"
 LOCK_TIMEOUT = "10s"  # attente maximale d'un verrou par la réinitialisation (session applicative qui le garde)
 MIGRATION_LOCK = "lso-partie3-migrations"  # libéré à la déconnexion (fin du bloc with)
@@ -83,7 +84,7 @@ def data_tables(conn: psycopg.Connection) -> list[tuple[str, str]]:
     """Toutes les tables ordinaires ou partitionnées des schémas du projet, migrations ou non."""
     rows = conn.execute("""SELECT n.nspname, c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                            WHERE n.nspname = ANY(%s) AND c.relkind IN ('r', 'p') ORDER BY 1, 2""",
-                        (list(SERVICES),)).fetchall()
+                        (list(RESET_SCHEMAS),)).fetchall()
     return [(schema, table) for schema, table in rows]
 
 
@@ -139,9 +140,11 @@ def reset(database_url: str, allow_data_loss: bool = False, allow_decision_loss:
     with psycopg.connect(database_url) as conn, conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (MIGRATION_LOCK,))  # jamais pendant une migration
         guard_erasure(conn, allow_data_loss, allow_decision_loss)
-        for service in SERVICES:
+        for service in RESET_SCHEMAS:
             conn.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(service)))
-        conn.execute("DROP TABLE IF EXISTS public.schema_migrations")
+        if conn.execute("SELECT to_regclass('public.schema_migrations')").fetchone()[0]:
+            conn.execute("DELETE FROM public.schema_migrations WHERE service = ANY(%s)",
+                         (list(RESET_SCHEMAS),))
 
 
 def main(argv: list[str] | None = None) -> int:

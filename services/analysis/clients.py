@@ -1,4 +1,5 @@
 
+from contextlib import nullcontext
 import os
 import httpx
 
@@ -13,32 +14,33 @@ STOCK_BATCH_SIZE = 50
 
 async def get_json(
     url: str,
-    params: dict | list[tuple[str, str]] | None = None
+    params: dict | list[tuple[str, str]] | None = None,
+    client: httpx.AsyncClient | None = None,
 ) -> dict:
     """Send a GET request and return the JSON response."""
 
-    async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
-        response = await client.get(url, params=params)
+    async with (nullcontext(client) if client is not None else httpx.AsyncClient(timeout=HTTP_TIMEOUT)) as session:
+        response = await session.get(url, params=params)
         response.raise_for_status()
         return response.json()
 
 
-async def get_sales_summary(period_months: int) -> dict:
+async def get_sales_summary(period_months: int, client=None) -> dict:
     """Retrieve sales indicators for all products."""
 
     return await get_json(
         f"{SALES_URL}/sales/summary",
-        params={"period_months": period_months}
+        params={"period_months": period_months}, client=client
     )
 
 
 async def get_stock_levels(
-    product_ids: list[str] | None = None
+    product_ids: list[str] | None = None, client=None,
 ) -> dict:
     """Retrieve stock levels in batches of maximum 50 products."""
 
     if not product_ids:
-        return await get_json(f"{INVENTORY_URL}/stocks")
+        return await get_json(f"{INVENTORY_URL}/stocks", client=client)
 
     all_items = []
 
@@ -52,7 +54,7 @@ async def get_stock_levels(
 
         response = await get_json(
             f"{INVENTORY_URL}/stocks",
-            params=params
+            params=params, client=client,
         )
 
         if not isinstance(response, dict):

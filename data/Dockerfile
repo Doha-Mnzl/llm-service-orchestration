@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir -r /app/data/requirements.txt -c /app/data/requir
 
 COPY data /app/data
 
+COPY services/analysis/migrations /app/services/analysis/migrations
 COPY services/catalog/migrations /app/services/catalog/migrations
 COPY services/sales/migrations /app/services/sales/migrations
 COPY services/inventory/migrations /app/services/inventory/migrations
