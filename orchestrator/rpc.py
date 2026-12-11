@@ -80,8 +80,9 @@ class AnalysisRpcClient:
             self._declared.add(queue)
 
         correlation_id = correlation_id or uuid.uuid4().hex
-        if correlation_id in self._futures:  # reprise alors que l'essai précédent attend encore
-            self._futures.pop(correlation_id).cancel()
+        previous = self._futures.get(correlation_id)
+        if previous is not None:  # reprise alors que l'essai précédent attend encore : on l'abandonne
+            previous.cancel()
         future = asyncio.get_running_loop().create_future()
         self._futures[correlation_id] = future
         try:
@@ -98,7 +99,10 @@ class AnalysisRpcClient:
             )
             body = await asyncio.wait_for(future, timeout=timeout)
         finally:
-            self._futures.pop(correlation_id, None)
+            # Ne retirer QUE sa propre attente : avec un correlation_id réutilisé, une reprise a pu
+            # enregistrer la sienne entre-temps, et la supprimer ferait perdre la réponse du worker.
+            if self._futures.get(correlation_id) is future:
+                del self._futures[correlation_id]
         return _check_reply(queue, body)
 
     async def consumers(self, queue: str) -> int:

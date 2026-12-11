@@ -31,9 +31,18 @@ async def _call_once(tool: Tool, args: dict, headers: dict[str, str], correlatio
     # d'un par produit, ce qui évite la limite de jetons par minute de Groq.
     if tool.name == "find_replacements" and args.get("product_ids"):
         single = {k: v for k, v in args.items() if k != "product_ids"}
-        results = await asyncio.gather(*(_call_once(tool, {**single, "product_id": pid}, headers,
-                                                    f"{correlation_id}.{pid}" if correlation_id else "")
-                                         for pid in args["product_ids"]))
+        tasks = [asyncio.ensure_future(_call_once(tool, {**single, "product_id": pid}, headers,
+                                                  f"{correlation_id}.{pid}" if correlation_id else ""))
+                 for pid in args["product_ids"]]
+        try:
+            results = await asyncio.gather(*tasks)
+        except BaseException:
+            # Un produit a échoué : on arrête proprement les autres avant la reprise, au lieu de les
+            # laisser attendre en arrière-plan avec les mêmes identifiants que la reprise.
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
         return {"results": [{"product_id": pid, **res} for pid, res in zip(args["product_ids"], results)]}
 
     # Mode développement : faux services, avec pannes simulées.
