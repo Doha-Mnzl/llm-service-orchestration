@@ -27,6 +27,9 @@ class Settings:
         self.groq_api_key = os.getenv("GROQ_API_KEY", "")
         self.groq_model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")  # llama-3.3-70b retiré par Groq (août 2026)
         self.groq_url = os.getenv("GROQ_URL", "https://api.groq.com/openai/v1")
+        # Modèles « gpt-oss » : effort de raisonnement (low|medium|high). « low » réduit fortement la
+        # latence et les jetons consommés (limite par minute de l'offre gratuite Groq). Vide = défaut du modèle.
+        self.llm_reasoning_effort = os.getenv("LLM_REASONING_EFFORT", "low").lower()
         self.ollama_url = os.getenv("OLLAMA_URL", "http://localhost:11434/v1")
         self.ollama_model = os.getenv("OLLAMA_MODEL", "llama3.1")
 
@@ -45,6 +48,8 @@ class Settings:
 
         # --- Contrôle et fiabilité ---
         self.http_timeout = float(os.getenv("HTTP_TIMEOUT", "5"))
+        # Une analyse appelle plusieurs services REST : délai plus long pour chaque tâche RabbitMQ.
+        self.analysis_timeout = float(os.getenv("ANALYSIS_TIMEOUT", "15"))
         self.max_retries = int(os.getenv("MAX_RETRIES", "2"))
         self.max_tool_calls = int(os.getenv("MAX_TOOL_CALLS", "15"))
         self.max_llm_steps = int(os.getenv("MAX_LLM_STEPS", "15"))

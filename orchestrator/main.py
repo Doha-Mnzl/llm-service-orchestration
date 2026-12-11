@@ -5,13 +5,19 @@ Lancer depuis la racine du dépôt :
 Puis ouvrir http://127.0.0.1:8000/docs
 """
 
+import asyncio
+import logging
+
 import httpx
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from orchestrator import agent
+from orchestrator import agent, rpc
 from orchestrator.config import settings
 from orchestrator.tools import TOOLS
+
+# Journal lisible avec « docker compose logs orchestrator » (durée et jetons de chaque appel au LLM).
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s : %(message)s")
 
 app = FastAPI(title="Orchestrateur LLM", version="0.2.0")
 
@@ -73,5 +79,23 @@ async def services_health():
                 out[name] = "up" if r.status_code == 200 else f"error {r.status_code}"
             except httpx.HTTPError:
                 out[name] = "down"
-    out["analysis"] = "unknown (RabbitMQ)"
+    out.update(await _analysis_health())
+    return out
+
+
+def _workers_label(n: int) -> str:
+    return f"up ({n} worker{'s' if n > 1 else ''})" if n else "no worker"
+
+
+async def _analysis_health() -> dict[str, str]:
+    """Workers abonnés à chaque file d'analyse, plus une synthèse « analysis ».
+
+    « analysis » vaut le plus petit des deux nombres : une file sans worker suffit à bloquer l'analyse.
+    """
+    try:
+        counts = {q: await asyncio.wait_for(rpc.client.consumers(q), timeout=3) for q in rpc.EXPECTED_FIELD}
+    except Exception:  # RabbitMQ injoignable : on le signale sans faire échouer la route
+        return {"analysis": "down (RabbitMQ)"}
+    out = {"analysis": _workers_label(min(counts.values()))}
+    out.update({queue: _workers_label(n) for queue, n in counts.items()})
     return out
