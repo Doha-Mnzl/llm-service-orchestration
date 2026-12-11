@@ -3,7 +3,8 @@
 FROM python:3.11-slim
 WORKDIR /app
 COPY services/sales/requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt
+COPY services/sales/requirements.lock.txt /tmp/requirements.lock.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt -c /tmp/requirements.lock.txt
 COPY services/sales /app/services/sales
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8001

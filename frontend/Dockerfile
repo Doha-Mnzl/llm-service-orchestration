@@ -3,7 +3,8 @@
 FROM python:3.11-slim
 WORKDIR /app/frontend
 COPY frontend/requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt
+COPY frontend/requirements.lock.txt /tmp/requirements.lock.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt -c /tmp/requirements.lock.txt
 COPY frontend /app/frontend
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8501

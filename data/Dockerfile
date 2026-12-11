@@ -3,8 +3,9 @@ FROM python:3.11-slim
 WORKDIR /app
 
 COPY data/requirements.txt /app/data/requirements.txt
+COPY data/requirements.lock.txt /app/data/requirements.lock.txt
 
-RUN pip install --no-cache-dir -r /app/data/requirements.txt
+RUN pip install --no-cache-dir -r /app/data/requirements.txt -c /app/data/requirements.lock.txt
 
 COPY data /app/data
 
