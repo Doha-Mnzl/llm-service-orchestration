@@ -12,3 +12,7 @@ venv/
 # Jeux de données bruts : jamais versionnés (licence, taille). Voir docs/partie3/donnees-reelles-rees46.md
 data/raw/
 data/Retail Transactions and Stocks Data/
+
+# Local environment files
+.env.*
+!.env.example

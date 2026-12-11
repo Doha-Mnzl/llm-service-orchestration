@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: lso
       POSTGRES_PASSWORD: lso
     ports:
-      - "5433:5432"
+      - "127.0.0.1:${LSO_POSTGRES_PORT:-5433}:5432"
     volumes:
       - lso_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -37,7 +37,7 @@ services:
     environment:
       DATABASE_URL: postgresql://lso:lso@postgres:5432/lso
     ports:
-      - "8001:8001"
+      - "127.0.0.1:${LSO_SALES_PORT:-8001}:8001"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -50,7 +50,7 @@ services:
     environment:
       DATABASE_URL: postgresql://lso:lso@postgres:5432/lso
     ports:
-      - "8002:8002"
+      - "127.0.0.1:${LSO_INVENTORY_PORT:-8002}:8002"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -64,7 +64,7 @@ services:
       DATABASE_URL: postgresql://lso:lso@postgres:5432/lso
       CATALOG_SERVICE_TOKENS: ${CATALOG_SERVICE_TOKENS}
     ports:
-      - "8003:8003"
+      - "127.0.0.1:${LSO_CATALOG_PORT:-8003}:8003"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -75,7 +75,9 @@ services:
       dockerfile: orchestrator/Dockerfile
     restart: unless-stopped
     environment:
-      LLM_PROVIDER: fake
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
       USE_MOCK_SERVICES: "false"
       SALES_URL: http://sales:8001
       INVENTORY_URL: http://inventory:8002
@@ -85,7 +87,7 @@ services:
       HTTP_TIMEOUT: "5"
       ANALYSIS_TIMEOUT: "15"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${LSO_ORCHESTRATOR_PORT:-8000}:8000"
     depends_on:
       sales:
         condition: service_healthy
@@ -107,7 +109,7 @@ services:
       INVENTORY_URL: http://inventory:8002
       CATALOG_URL: http://catalog:8003
     ports:
-      - "8501:8501"
+      - "127.0.0.1:${LSO_FRONTEND_PORT:-8501}:8501"
     depends_on:
       orchestrator:
         condition: service_healthy
@@ -125,8 +127,8 @@ services:
     environment:
       RABBITMQ_NODENAME: rabbit@rabbitmq
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "127.0.0.1:${LSO_RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${LSO_RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
