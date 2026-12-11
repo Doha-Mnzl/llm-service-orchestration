@@ -1,4 +1,4 @@
-﻿FROM python:3.11-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 
@@ -13,5 +13,12 @@ COPY services/sales/migrations /app/services/sales/migrations
 COPY services/inventory/migrations /app/services/inventory/migrations
 
 ENV PYTHONUNBUFFERED=1
+
+
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid 10001 --create-home app
+
+ENV HOME=/home/app
+USER app
 
 CMD ["python", "-m", "data.migrate"]

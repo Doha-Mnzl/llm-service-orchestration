@@ -7,4 +7,11 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY frontend /app/frontend
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8501
+
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid 10001 --create-home app
+
+ENV HOME=/home/app
+USER app
+
 CMD ["streamlit", "run", "app.py", "--server.port", "8501", "--server.address", "0.0.0.0", "--server.headless", "true"]
