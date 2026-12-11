@@ -185,6 +185,8 @@ class OpenAICompatibleLLM:
                    "tool_choice": "auto", "parallel_tool_calls": True, "temperature": 0}
         if settings.llm_reasoning_effort and "gpt-oss" in self.model:
             payload["reasoning_effort"] = settings.llm_reasoning_effort
+        if settings.llm_max_tokens > 0:
+            payload["max_completion_tokens"] = settings.llm_max_tokens
         resp = None
         t0 = time.perf_counter()
         for attempt in range(1 + settings.llm_retries):
@@ -200,11 +202,13 @@ class OpenAICompatibleLLM:
             # 429 = limite de l'offre gratuite ; 5xx = panne passagère : on attend puis on réessaie.
             if (resp.status_code == 429 or resp.status_code >= 500) and attempt < settings.llm_retries:
                 wait = _retry_after(resp, default=2 * (attempt + 1))
-                log.warning("%s : HTTP %d, nouvel essai dans %.1f s", self.name, resp.status_code, min(wait, 20))
+                log.warning("%s : HTTP %d, nouvel essai dans %.1f s (%s)", self.name, resp.status_code,
+                            min(wait, 20), resp.text[:400])
                 await asyncio.sleep(min(wait, 20))
                 continue
             break
         if resp.status_code >= 400:
+            log.error("%s : HTTP %d définitif : %s", self.name, resp.status_code, resp.text[:800])
             raise LLMUnavailable(f"{self.name} : HTTP {resp.status_code} {resp.text[:200]}")
 
         body = resp.json()

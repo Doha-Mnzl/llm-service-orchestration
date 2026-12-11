@@ -30,6 +30,10 @@ class Settings:
         # Modèles « gpt-oss » : effort de raisonnement (low|medium|high). « low » réduit fortement la
         # latence et les jetons consommés (limite par minute de l'offre gratuite Groq). Vide = défaut du modèle.
         self.llm_reasoning_effort = os.getenv("LLM_REASONING_EFFORT", "low").lower()
+        # Longueur maximale d'une réponse du LLM. Sans elle, Groq réserve une grande longueur de
+        # réponse par requête dans sa limite de jetons par minute (offre gratuite : 8 000), d'où des
+        # refus 429 alors que peu de jetons ont réellement été consommés. 0 = pas de limite envoyée.
+        self.llm_max_tokens = int(os.getenv("LLM_MAX_TOKENS", "1500"))
         self.ollama_url = os.getenv("OLLAMA_URL", "http://localhost:11434/v1")
         self.ollama_model = os.getenv("OLLAMA_MODEL", "llama3.1")
 

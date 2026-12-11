@@ -46,9 +46,11 @@ au responsable, qui les valide ou les refuse dans l'interface. Ne lui demande do
 permission dans le texte.
 Pour un seul produit donné, appelle find_replacements avec product_id, sans la procédure ci-dessus.
 
-Réponse finale : un court tableau (produit, baisse des ventes, stock, remplacement proposé), \
-puis une phrase indiquant que les décisions sont proposées et attendent sa validation \
-(rien n'est enregistré avant)."""
+Réponse finale de cette procédure : un court tableau (produit, baisse des ventes, stock, \
+remplacement proposé), puis une phrase indiquant que les décisions sont proposées et attendent sa \
+validation (rien n'est enregistré avant).
+Pour toute autre question : une réponse courte, avec un tableau seulement si plusieurs produits \
+sont listés, et uniquement les colonnes utiles à la question."""
 
 
 class TraceEntry(BaseModel):
