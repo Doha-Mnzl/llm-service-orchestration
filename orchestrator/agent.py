@@ -96,6 +96,13 @@ async def run_chat(message: str) -> ChatResponse:
     pending: list[PendingAction] = []
     llm_name = settings.llm_provider
 
+    def abort(answer: str, status: Literal["error", "stopped"]) -> ChatResponse:
+        for entry in trace:
+            if entry.status == "pending_validation":
+                entry.status = "rejected"
+                entry.detail = "proposition annulée après interruption de l’analyse"
+        return ChatResponse(answer=answer, status=status, llm=llm_name, trace=trace, warnings=warnings)
+
     try:
         llm = get_llm()
     except LLMUnavailable as e:
@@ -110,12 +117,11 @@ async def run_chat(message: str) -> ChatResponse:
         try:
             step = await llm.next_step(messages)
         except LLMUnavailable as e:
-            return ChatResponse(answer=f"Le LLM est indisponible ({e}). Aucune analyse n'a été faite.",
-                                status="error", llm=llm_name, trace=trace, warnings=warnings,
-                                pending_actions=pending)
+            return abort(f"Le LLM est indisponible ({e}). Aucune analyse n'a été faite.", "error")
 
         if not step.tool_calls:  # réponse finale
             status = "partial" if warnings else "ok"
+            PENDING.update((action.action_id, action) for action in pending)
             return ChatResponse(answer=step.text or "", status=status, llm=llm_name,
                                 trace=trace, warnings=warnings, pending_actions=pending)
 
@@ -124,16 +130,14 @@ async def run_chat(message: str) -> ChatResponse:
         # 1) Contrôle de chaque appel, dans l'ordre demandé par le LLM.
         #    Chaque appel occupe une place (slot) : le suivi et les messages gardent l'ordre du LLM.
         slots: list[dict] = []
-        for call in step.tool_calls:
-            # --- Contrôle 1 : limite d'appels
-            calls_done += 1
-            if calls_done > settings.max_tool_calls:
-                trace.append(TraceEntry(tool=call.name, args=call.args, status="rejected",
-                                        detail="limite d'appels atteinte"))
-                return ChatResponse(answer="Analyse arrêtée : trop d'appels d'outils pour une seule demande.",
-                                    status="stopped", llm=llm_name, trace=trace, warnings=warnings,
-                                    pending_actions=pending)
+        calls_done += len(step.tool_calls)
+        if calls_done > settings.max_tool_calls:
+            trace.extend(TraceEntry(tool=call.name, args=call.args, status="rejected",
+                                    detail="lot annulé : limite d’appels atteinte")
+                         for call in step.tool_calls)
+            return abort("Analyse arrêtée : trop d'appels d'outils pour une seule demande.", "stopped")
 
+        for call in step.tool_calls:
             # --- Contrôle 2 : outil autorisé
             tool = TOOLS.get(call.name)
             if tool is None:
@@ -156,7 +160,6 @@ async def run_chat(message: str) -> ChatResponse:
             # --- Validation humaine pour les actions qui modifient des données
             if tool.requires_validation:
                 action = PendingAction(action_id=uuid.uuid4().hex[:8], tool=tool.name, args=args)
-                PENDING[action.action_id] = action
                 pending.append(action)
                 slots.append({"entry": TraceEntry(tool=tool.name, args=args, status="pending_validation"),
                               "message": _tool_message(call.id, {"status": "pending_validation",
@@ -197,15 +200,11 @@ async def run_chat(message: str) -> ChatResponse:
                                         detail=str(error)))
                 messages.append(_tool_message(call.id, {"error": str(error)}))
         if stop is not None:
-            return ChatResponse(
-                answer=(f"Analyse impossible : le service « {stop.service} » ne répond pas "
-                        f"(après {stop.attempts} tentatives). Aucune donnée n'a été inventée. "
-                        "Réessayez dans quelques instants."),
-                status="stopped", llm=llm_name, trace=trace, warnings=warnings,
-                pending_actions=pending)
+            return abort(f"Analyse impossible : le service « {stop.service} » ne répond pas "
+                         f"(après {stop.attempts} tentatives). Aucune donnée n'a été inventée. "
+                         "Réessayez dans quelques instants.", "stopped")
 
-    return ChatResponse(answer="Analyse arrêtée : nombre maximal d'étapes atteint.", status="stopped",
-                        llm=llm_name, trace=trace, warnings=warnings, pending_actions=pending)
+    return abort("Analyse arrêtée : nombre maximal d'étapes atteint.", "stopped")
 
 
 def _catalog_headers(action_id: str) -> dict[str, str]:
