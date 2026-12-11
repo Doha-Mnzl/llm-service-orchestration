@@ -35,17 +35,20 @@ Règles :
 (pas de « concurrence », « tendance du marché », etc.).
 - Si un outil renvoie une erreur, dis-le clairement et n'invente pas la donnée manquante.
 
-Pour une demande de retrait ou de remplacement de produits, suis ces étapes :
+Pour une demande de retrait ou de remplacement de produits, fais EXACTEMENT 3 étapes d'outils :
 1. find_underperforming_products (top_n = 3 sauf si le responsable demande un autre nombre) ;
-2. EN UNE SEULE ÉTAPE (appels d'outils en parallèle) : get_stock_levels avec les identifiants \
-trouvés et find_replacements pour chaque produit ;
-4. record_decision pour chaque produit à retirer (action "remove") ou à remplacer \
-(action "replace" avec replacement_id). Ces décisions ne sont PAS exécutées : elles sont \
-soumises au responsable, qui les valide ou les refuse dans l'interface. Ne lui demande donc \
-pas la permission dans le texte : appelle record_decision, en parallèle pour tous les produits.
+2. une seule étape avec DEUX appels en parallèle : get_stock_levels(product_ids = tous les produits \
+trouvés) et find_replacements(product_ids = tous les produits trouvés). Un seul appel à \
+find_replacements, jamais un appel par produit ;
+3. une seule étape avec un record_decision par produit, tous en parallèle : action "remove", ou \
+action "replace" avec replacement_id. Ces décisions ne sont PAS exécutées : elles sont soumises \
+au responsable, qui les valide ou les refuse dans l'interface. Ne lui demande donc pas la \
+permission dans le texte.
+Pour un seul produit donné, appelle find_replacements avec product_id, sans la procédure ci-dessus.
 
 Réponse finale : un court tableau (produit, baisse des ventes, stock, remplacement proposé), \
-puis une phrase indiquant que les décisions attendent sa validation."""
+puis une phrase indiquant que les décisions sont proposées et attendent sa validation \
+(rien n'est enregistré avant)."""
 
 
 class TraceEntry(BaseModel):

@@ -296,3 +296,24 @@ def test_stopped_batch_cannot_confirm_proposal(monkeypatch, limit):
     assert decide("abcd1234", True).status_code == 404
     assert [entry["tool"] for entry in response["trace"]] == ["record_decision", "get_sales_summary"]
     assert response["trace"][0]["status"] == "rejected"
+
+
+def test_remplacants_de_plusieurs_produits_en_un_seul_appel():
+    """Un seul appel d'outil pour 3 produits : l'orchestrateur fait les 3 requêtes en parallèle."""
+    res, attempts = asyncio.run(executor.execute(TOOLS["find_replacements"],
+                                                 {"product_ids": ["P001", "P003", "P005"], "max_results": 2}))
+    assert [r["product_id"] for r in res["results"]] == ["P001", "P003", "P005"]
+    assert all("candidates" in r for r in res["results"]) and attempts == 1
+
+
+def test_remplacants_un_seul_choix_d_argument():
+    calls = [ToolCall("c1", "find_replacements", {"product_id": "P001", "product_ids": ["P002"]})]
+    agent_llm = ScriptedLLM([LLMStep(tool_calls=calls), LLMStep(text="fini")])
+    import orchestrator.agent as ag
+    old = ag.get_llm
+    ag.get_llm = lambda: agent_llm
+    try:
+        res = chat("question")
+    finally:
+        ag.get_llm = old
+    assert res["trace"][0]["status"] == "rejected"

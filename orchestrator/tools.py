@@ -9,9 +9,9 @@ par un modèle pydantic avant tout appel : le LLM ne touche jamais la base.
 """
 
 from dataclasses import dataclass
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class _Args(BaseModel):
@@ -46,8 +46,18 @@ class UnderperformingArgs(_Args):
 
 
 class ReplacementsArgs(_Args):
-    product_id: str = Field(..., pattern=r"^P\d{3,5}$")
+    product_id: Optional[str] = Field(None, pattern=r"^P\d{3,5}$",
+                                      description="Un seul produit, ex. P005")
+    product_ids: Optional[list[Annotated[str, Field(pattern=r"^P\d{3,5}$")]]] = Field(
+        None, min_length=1, max_length=10,
+        description="Plusieurs produits en un seul appel (préférer cette forme dès qu'il y a 2 produits ou plus)")
     max_results: int = Field(3, ge=1, le=10)
+
+    @model_validator(mode="after")
+    def _un_seul_choix(self):
+        if (self.product_id is None) == (self.product_ids is None):
+            raise ValueError("indiquer soit product_id, soit product_ids")
+        return self
 
 
 class CatalogSearchArgs(_Args):
@@ -90,7 +100,8 @@ TOOLS: dict[str, Tool] = {
              "inventory", "GET", "/stocks/alerts", StockAlertsArgs, critical=False),
         Tool("find_underperforming_products", "Produits peu performants (analyse des ventes).",
              "analysis", "QUEUE", "analysis.underperforming", UnderperformingArgs, critical=True),
-        Tool("find_replacements", "Produits fournisseurs pouvant remplacer un produit.",
+        Tool("find_replacements", "Produits fournisseurs pouvant remplacer un ou plusieurs produits "
+             "(product_ids pour tous les produits d'un coup).",
              "analysis", "QUEUE", "analysis.replacements", ReplacementsArgs, critical=True),
         Tool("search_supplier_catalog", "Recherche dans le catalogue fournisseurs.",
              "catalog", "GET", "/catalog/search", CatalogSearchArgs, critical=False),

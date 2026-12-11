@@ -25,6 +25,15 @@ class ServiceUnavailable(Exception):
 
 
 async def _call_once(tool: Tool, args: dict, headers: dict[str, str]) -> dict:
+    # Plusieurs produits demandés en un seul appel d'outil : une requête par produit, toutes en
+    # parallèle (les workers se partagent la file). Le LLM fait ainsi un seul aller-retour au lieu
+    # d'un par produit, ce qui évite la limite de jetons par minute de Groq.
+    if tool.name == "find_replacements" and args.get("product_ids"):
+        single = {k: v for k, v in args.items() if k != "product_ids"}
+        results = await asyncio.gather(*(_call_once(tool, {**single, "product_id": pid}, headers)
+                                         for pid in args["product_ids"]))
+        return {"results": [{"product_id": pid, **res} for pid, res in zip(args["product_ids"], results)]}
+
     # Mode développement : faux services, avec pannes simulées.
     if settings.use_mock_services:
         if tool.service in settings.fail_services:

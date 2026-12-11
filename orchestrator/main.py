@@ -6,6 +6,7 @@ Puis ouvrir http://127.0.0.1:8000/docs
 """
 
 import asyncio
+import logging
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -14,6 +15,9 @@ from pydantic import BaseModel, Field
 from orchestrator import agent, rpc
 from orchestrator.config import settings
 from orchestrator.tools import TOOLS
+
+# Journal lisible avec « docker compose logs orchestrator » (durée et jetons de chaque appel au LLM).
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s : %(message)s")
 
 app = FastAPI(title="Orchestrateur LLM", version="0.2.0")
 

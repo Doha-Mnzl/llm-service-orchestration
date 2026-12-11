@@ -10,6 +10,8 @@ Le LLM ne fait que PROPOSER des appels d'outils ; il n'exécute rien.
 
 import asyncio
 import json
+import logging
+import time
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -19,6 +21,9 @@ import httpx
 
 from orchestrator.config import settings
 from orchestrator.tools import to_openai_schema
+
+
+log = logging.getLogger("orchestrator.llm")
 
 
 class LLMUnavailable(Exception):
@@ -178,12 +183,16 @@ class OpenAICompatibleLLM:
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         payload = {"model": self.model, "messages": messages, "tools": to_openai_schema(),
                    "tool_choice": "auto", "parallel_tool_calls": True, "temperature": 0}
+        if settings.llm_reasoning_effort and "gpt-oss" in self.model:
+            payload["reasoning_effort"] = settings.llm_reasoning_effort
         resp = None
+        t0 = time.perf_counter()
         for attempt in range(1 + settings.llm_retries):
             try:
                 async with httpx.AsyncClient(timeout=settings.llm_timeout) as client:
                     resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
             except httpx.HTTPError as e:
+                log.warning("%s : erreur réseau (%s), essai %d", self.name, type(e).__name__, attempt + 1)
                 if attempt == settings.llm_retries:
                     raise LLMUnavailable(f"{self.name} : {type(e).__name__} {e}") from e
                 await asyncio.sleep(1 + attempt)
@@ -191,13 +200,18 @@ class OpenAICompatibleLLM:
             # 429 = limite de l'offre gratuite ; 5xx = panne passagère : on attend puis on réessaie.
             if (resp.status_code == 429 or resp.status_code >= 500) and attempt < settings.llm_retries:
                 wait = _retry_after(resp, default=2 * (attempt + 1))
+                log.warning("%s : HTTP %d, nouvel essai dans %.1f s", self.name, resp.status_code, min(wait, 20))
                 await asyncio.sleep(min(wait, 20))
                 continue
             break
         if resp.status_code >= 400:
             raise LLMUnavailable(f"{self.name} : HTTP {resp.status_code} {resp.text[:200]}")
 
-        msg = resp.json()["choices"][0]["message"]
+        body = resp.json()
+        usage = body.get("usage") or {}
+        log.info("%s : étape LLM en %.1f s (%s jetons en entrée, %s en sortie)", self.name,
+                 time.perf_counter() - t0, usage.get("prompt_tokens", "?"), usage.get("completion_tokens", "?"))
+        msg = body["choices"][0]["message"]
         calls = []
         for c in msg.get("tool_calls") or []:
             try:
