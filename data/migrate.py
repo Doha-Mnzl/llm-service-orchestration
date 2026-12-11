@@ -150,6 +150,7 @@ def reset(database_url: str, allow_data_loss: bool = False, allow_decision_loss:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--database-url", default=os.getenv("DATABASE_URL", DEFAULT_URL))
+    p.add_argument("--runtime-grants", action="store_true", help="appliquer les droits des rôles provisionnés")
     p.add_argument("--reset", action="store_true", help="supprimer les schémas avant de migrer")
     p.add_argument("--allow-data-loss", action="store_true",
                    help="autoriser --reset à effacer les données présentes dans les 3 schémas (irréversible)")
@@ -160,6 +161,9 @@ def main(argv: list[str] | None = None) -> int:
         if a.reset:
             reset(a.database_url, a.allow_data_loss, a.allow_decision_loss)
         applied = migrate(a.database_url)
+        if a.runtime_grants:
+            with psycopg.connect(a.database_url) as conn:
+                conn.execute((ROOT / "data/runtime_grants.sql").read_text(encoding="utf-8"))
     except (psycopg.Error, MigrationError) as e:
         print(f"ÉCHEC : {e}", file=sys.stderr)
         return 1
