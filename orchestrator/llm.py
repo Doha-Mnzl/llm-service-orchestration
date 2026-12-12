@@ -237,6 +237,12 @@ class OpenAICompatibleLLM:
                     raise LLMUnavailable(f"{self.name} : {type(e).__name__} {e}") from e
                 await asyncio.sleep(1 + attempt)
                 continue
+            # Le modèle a produit un appel d'outil mal formé (Groq : 400 « tool_use_failed »). C'est
+            # aléatoire : on relance la même requête, sans attendre.
+            if resp.status_code == 400 and "tool_use_failed" in resp.text and attempt < settings.llm_retries:
+                log.warning("%s : appel d'outil mal formé par le modèle, nouvel essai (%s)", self.name,
+                            resp.text[:300])
+                continue
             # 429 = limite de l'offre gratuite ; 5xx = panne passagère : on attend puis on réessaie.
             if (resp.status_code == 429 or resp.status_code >= 500) and attempt < settings.llm_retries:
                 wait = _retry_after(resp, default=2 * (attempt + 1))

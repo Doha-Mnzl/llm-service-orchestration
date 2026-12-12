@@ -165,3 +165,30 @@ def test_docker_compose_transmet_les_reglages_du_llm():
     block = text[start:end]  # section du service orchestrateur
     for var in ("LLM_MAX_TOKENS", "LLM_REASONING_EFFORT", "OLLAMA_URL", "OLLAMA_MODEL", "GROQ_MODEL"):
         assert f"{var}: ${{{var}" in block, var
+
+
+# --- Appel d'outil mal formé par le modèle (Groq : 400 tool_use_failed) ------------------------------
+
+def _tool_use_failed():
+    body = {"error": {"message": "Failed to parse tool call arguments as JSON",
+                      "type": "invalid_request_error", "code": "tool_use_failed"}}
+    return 400, body, {}
+
+
+def test_appel_d_outil_mal_forme_est_relance(fake_api):
+    fake_api["replies"] = [_tool_use_failed(), _reply("ok")]
+    assert _step(_groq()).text == "ok"
+    assert len(fake_api["sent"]) == 2 and fake_api["sleeps"] == []  # relance immédiate
+
+
+def test_appel_d_outil_mal_forme_persistant_leve_une_erreur(fake_api):
+    fake_api["replies"] = [_tool_use_failed()] * 3
+    with pytest.raises(llm.LLMUnavailable, match="400"):
+        _step(_groq())
+
+
+def test_autre_erreur_400_n_est_pas_relancee(fake_api):
+    fake_api["replies"] = [(400, {"error": {"message": "invalid model", "code": "model_not_found"}}, {})]
+    with pytest.raises(llm.LLMUnavailable, match="400"):
+        _step(_groq())
+    assert len(fake_api["sent"]) == 1
