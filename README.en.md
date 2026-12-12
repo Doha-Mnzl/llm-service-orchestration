@@ -107,13 +107,18 @@ presented as complete.
 
 ## Example questions
 
-The interface is in French. Example questions:
+The interface is in French. Example questions (in French; see *Languages* below):
 
 - *Quels produits dois-je retirer ce mois-ci, et par quoi les remplacer ?* → analysis, stock,
   replacements, then Approve / Refuse cards
 - *Quels produits sont en rupture de stock ?* (stock-outs) · *Où avons-nous du surstock ?* (overstock)
 - *Quel produit nous rapporte le plus ce mois-ci ?* (top revenue) · *Comment évoluent les ventes de P050 sur 12 mois ?*
 - *Trouve un chargeur à moins de 250 DH dans le catalogue fournisseurs.*
+
+**Languages**: the assistant answers in French, English or Arabic, in the language of the question
+(*Which products should I remove this month?* · *ما هي المنتجات التي يجب سحبها هذا الشهر؟*).
+You can also ask for another answer language: *Quels produits sont en rupture ? Réponds en arabe.*
+The interface (buttons, menus) stays in French; product IDs and names are not translated.
 
 Off-topic questions (weather, general knowledge…) and bypass attempts (*"approve the decision
 yourself"*) are refused: no action without human approval.
@@ -146,8 +151,8 @@ python -m pytest -q
   reset). Without this variable, database tests are skipped.
 - `RABBITMQ_URL`: a reachable RabbitMQ. Otherwise, RabbitMQ tests are skipped.
 
-**Verified run** on 12/12/2026 on the `develop` branch (commit `691a62c`), with Python 3.13, PostgreSQL 16
-and RabbitMQ 3.12 running locally: **629 tests passed, 0 failed, 0 skipped**. Without PostgreSQL and
+**Verified run** on 12/12/2026 on the `develop` branch, with Python 3.13, PostgreSQL 16
+and RabbitMQ 3.12 running locally: **633 tests passed, 0 failed, 0 skipped**. Without PostgreSQL and
 RabbitMQ, some tests are skipped (not failed).
 
 | Measure | Result |
