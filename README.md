@@ -16,7 +16,9 @@ remplacement, puis laisse le responsable **valider ou refuser** chaque décision
   base de données et n'écrit jamais de SQL.
 - L'orchestrateur vérifie chaque action (outil autorisé, arguments valides, nombre d'appels limité),
   appelle les services et gère les pannes.
-- Aucune décision n'est enregistrée sans un clic « Valider » et le nom du décideur.
+- Aucune décision n'est appliquée sans validation humaine : le responsable clique sur « Valider » ou
+  « Refuser » et indique son nom. Les décisions **validées comme refusées** sont enregistrées dans le
+  journal du catalogue, avec le nom du décideur et la date.
 
 ## Architecture
 
@@ -57,7 +59,10 @@ Prérequis : Docker Desktop (ou Docker Engine) avec Docker Compose V2.
      `LSO_INVENTORY_PASSWORD`, `LSO_CATALOG_PASSWORD`, `LSO_ANALYSIS_PASSWORD`), par exemple avec
      `openssl rand -hex 24` ;
    - `CATALOG_TOKEN` (au moins 16 caractères) et `CATALOG_SERVICE_TOKENS=orchestrator:<même jeton>` ;
-   - le LLM : `LLM_PROVIDER=fake` (sans clé, pour tester) ou `LLM_PROVIDER=groq` avec `GROQ_API_KEY`.
+   - le LLM : `LLM_PROVIDER=fake` (sans clé, pour tester) ou `LLM_PROVIDER=groq` avec `GROQ_API_KEY` ;
+   - les identifiants RabbitMQ `LSO_RABBITMQ_USER` et `LSO_RABBITMQ_PASSWORD` (par défaut `guest` / `guest`,
+     à changer en dehors d'un test local) : ils servent aux workers, à l'orchestrateur et à l'interface
+     d'administration http://localhost:15672.
 
    Ne jamais versionner le fichier `.env`.
 
@@ -77,6 +82,11 @@ Prérequis : Docker Desktop (ou Docker Engine) avec Docker Compose V2.
    | État des services et des workers | http://localhost:8000/services/health |
    | Ventes / stocks / catalogue | http://localhost:8001/docs · :8002/docs · :8003/docs |
    | RabbitMQ | http://localhost:15672 |
+
+**Conflit de port** : si un port est déjà utilisé sur la machine, le changer dans `.env` avec
+`LSO_POSTGRES_PORT` (5433 par défaut), `LSO_ORCHESTRATOR_PORT` (8000), `LSO_SALES_PORT` (8001),
+`LSO_INVENTORY_PORT` (8002), `LSO_CATALOG_PORT` (8003), `LSO_FRONTEND_PORT` (8501), `LSO_RABBITMQ_PORT` (5672)
+ou `LSO_RABBITMQ_MANAGEMENT_PORT` (15672). Les ports ne sont ouverts que sur la machine locale (127.0.0.1).
 
 Pour redémarrer un seul service sans arrêter les autres, ajouter `--no-deps`
 (ex. `docker compose up -d --build --no-deps orchestrator`).
@@ -119,18 +129,29 @@ Les questions hors périmètre (météo, culture générale…) et les tentative
 
 ## Tests et résultats
 
+La suite couvre tous les composants : installer leurs dépendances dans un environnement virtuel.
+
 ```bash
-pip install -r orchestrator/requirements.txt
+pip install -r orchestrator/requirements.txt -r frontend/requirements.txt -r data/requirements.txt \
+            -r services/sales/requirements.txt -r services/inventory/requirements.txt \
+            -r services/catalog/requirements.txt -r services/analysis/requirements.txt
+TEST_DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_test \
+RABBITMQ_URL=amqp://guest:guest@localhost:5672/ \
 python -m pytest -q
 ```
 
-Les tests qui utilisent PostgreSQL (`TEST_DATABASE_URL`, base dont le nom contient `test`) ou RabbitMQ
-sont ignorés lorsqu'ils ne sont pas disponibles. Suite complète avec ces deux services : **629 tests réussis**.
+- `TEST_DATABASE_URL` : base PostgreSQL **dédiée aux tests** (son nom doit contenir `test`, elle est
+  réinitialisée). Sans cette variable, les tests de base de données sont ignorés.
+- `RABBITMQ_URL` : RabbitMQ joignable. Sinon, les tests RabbitMQ sont ignorés.
+
+**Exécution vérifiée** le 12/12/2026 sur la branche `develop` (commit `691a62c`), avec Python 3.13,
+PostgreSQL 16 et RabbitMQ 3.12 en local : **629 tests réussis, 0 échec, 0 ignoré**. Sans PostgreSQL ni
+RabbitMQ, une partie des tests est ignorée (et non en échec).
 
 | Mesure | Résultat |
 |---|---|
 | Choix des outils par le LLM, 30 questions | Groq **25/30 (83 %)**, faux LLM 12/30 (40 %) — [détail](tests/evaluation/results/summary.md) |
-| Charge (RPC d'analyse, 216 appels par taille) | **216/216 réussis** ; 8,2 → 15,5 → 21,9 req/s et p95 569 → 272 → 250 ms avec 1, 2 et 3 workers |
+| Charge (RPC d'analyse) | **216/216 requêtes réussies** par campagne, soit 72 par configuration (1, 2 et 3 workers) ; débit 8,2 → 15,5 → 21,9 req/s et p95 569 → 272 → 250 ms |
 | Scénarios de panne Docker | Tous réussis — [compte rendu](docs/phase-3-fiabilite-docker.md) |
 | Question de retrait complète avec Groq | Environ 3 à 4 s (4 appels au LLM) |
 
