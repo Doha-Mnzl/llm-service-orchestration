@@ -3,11 +3,12 @@
 Responsable : Manal Farouqi · Epic Jira LSO-3 · Projet 6 « Orchestration intelligente de services par un LLM »
 
 La Partie 3 fournit les **données** fictives, les **trois services métier** (ventes, stocks, catalogue
-avec décisions) et l'**interface Streamlit**. L'orchestrateur (Partie 2) et le futur worker Analysis
+avec décisions) et l'**interface Streamlit**. L'orchestrateur (Partie 2) et les workers Analysis
 (Partie 1) la consomment.
 
-État de ce document : branche `fix/services-frontend`, rédigé à partir du code du dépôt. Chaque
-commande et chaque réponse citée a été exécutée (voir [tests.md](tests.md)).
+État de ce document : version finale de `develop` (12/12/2026), après intégration des parties 1 et 2.
+Les commandes et réponses citées ont été exécutées (voir [tests.md](tests.md)). Le démarrage complet se
+fait avec Docker Compose : voir le [README principal](../../README.md).
 
 | Document | Contenu |
 |---|---|
@@ -16,7 +17,7 @@ commande et chaque réponse citée a été exécutée (voir [tests.md](tests.md)
 | [decisions-equipe.md](decisions-equipe.md) | Sécurité des décisions, décisions D-1 à D-6, limites, corrections à transmettre |
 | [guide-demo.md](guide-demo.md) | Démonstration reproductible, pas à pas |
 | [tests.md](tests.md) | Commandes de test et résultats de la validation |
-| [compose-proposition.yml](compose-proposition.yml) | Proposition de services Compose pour la Partie 1 (non appliquée) |
+| [compose-proposition.yml](compose-proposition.yml) | Historique : première proposition Compose, remplacée par le [`docker-compose.yml`](../../docker-compose.yml) final |
 
 README par composant : [ventes](../../services/sales/README.md) ·
 [stocks](../../services/inventory/README.md) · [catalogue](../../services/catalog/README.md) ·
@@ -44,7 +45,7 @@ flowchart TB
         L["LLM<br/>fake, Groq ou Ollama"]
     end
 
-    subgraph P1["Partie 1 : absente à ce jour"]
+    subgraph P1["Partie 1"]
         Q[("RabbitMQ")]
         A["Worker Analysis"]
     end
@@ -55,16 +56,16 @@ flowchart TB
     UI -. "GET seulement, tableaux de bord (D-5)" .-> SVC
     O <--> L
     O -- "GET /sales, /stocks, /catalog/search<br/>POST /decisions avec jeton et Idempotency-Key" --> SVC
-    O -. "RPC prévu, non branché" .-> Q
-    Q -.-> A
-    A -. "lecture REST prévue (D-2)" .-> SVC
+    O -- "RPC : reply_to + correlation_id" --> Q
+    Q -- "files analysis.underperforming<br/>et analysis.replacements" --> A
+    A -- "lecture REST (D-2)" --> SVC
     SVC -- "un schéma par service :<br/>sales, inventory, catalog" --> DB
     G -- "migrations, seed reproductible" --> DB
 ```
 
-Les traits pleins existent dans le code et sont testés. Les pointillés vers Analysis et RabbitMQ
-décrivent la cible : l'outil `find_underperforming_products` lève aujourd'hui
-`ConnectionError : appel RabbitMQ pas encore branché` (`orchestrator/executor.py`).
+Les traits pleins existent dans le code et sont testés. Les pointillés sont les lectures directes de
+l'interface pour ses tableaux de bord. Les outils `find_underperforming_products` et `find_replacements`
+passent par RabbitMQ jusqu'aux workers Analysis (1 à 3 répliques), qui lisent les services par REST.
 
 Règles appliquées dans le code :
 
@@ -83,8 +84,8 @@ Règles appliquées dans le code :
 | Avec | Ce que la Partie 3 fournit | État vérifié |
 |---|---|---|
 | Orchestrateur (Partie 2) | Routes de [api.md](api.md) ; les 4 outils de lecture et `record_decision` fonctionnent sur les vrais services | Intégré : démonstration du [guide](guide-demo.md) |
-| Analysis (Partie 1) | Tendances, marges, stocks, candidats (`/catalog/candidates/{id}`) | **Non intégré** : le worker et RabbitMQ sont absents, le scénario « retirer / remplacer » s'arrête proprement |
-| Docker Compose (Partie 1) | Proposition [compose-proposition.yml](compose-proposition.yml) | **Non intégré** : `docker-compose.yml` est un squelette de deux lignes de commentaires (aucun service défini) |
+| Analysis (Partie 1) | Tendances, marges, stocks, candidats (`/catalog/candidates/{id}`) | Intégré (PR #11, #20) : scénario « retirer / remplacer » de bout en bout, validation et refus enregistrés dans le catalogue |
+| Docker Compose (Partie 1) | Première proposition [compose-proposition.yml](compose-proposition.yml) | Intégré : [`docker-compose.yml`](../../docker-compose.yml) final (PR #18 à #20), un rôle PostgreSQL par service |
 
 ## Installation
 

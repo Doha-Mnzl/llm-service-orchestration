@@ -81,17 +81,19 @@ de l'orchestrateur : ses phrases sont simples, c'est attendu.
 | « Quels produits sont en rupture ou en surstock ? » | `get_stock_alerts : 10 élément(s) trouvé(s).` ; trace : `get_stock_alerts`, `ok`, 1 tentative |
 | « Quelles sont les ventes et la marge du mois ? » | `get_sales_summary : 60 élément(s) trouvé(s).` |
 | « Cherche dans le catalogue fournisseur » | `search_supplier_catalog : 20 élément(s) trouvé(s).` |
-| « Quels produits dois-je retirer ce mois-ci ? » | `Analyse impossible : le service « analysis » ne répond pas (après 3 tentatives). Aucune donnée n'a été inventée.` ; détail : `ConnectionError : appel RabbitMQ pas encore branché` |
+| « Quels produits dois-je retirer ce mois-ci ? » | `Analyse impossible : le service « analysis » ne répond pas (après 3 tentatives). Aucune donnée n'a été inventée.` |
 
-La dernière ligne est **le comportement attendu** tant que le worker Analysis n'existe pas : l'assistant
-s'arrête proprement et n'invente rien. Capture : `captures/demo/01-assistant.png`.
+La dernière ligne est **le comportement attendu dans ce guide**, qui ne démarre que la Partie 3 (ni
+RabbitMQ ni worker Analysis) : l'assistant s'arrête proprement et n'invente rien. Le scénario complet
+« retirer / remplacer », avec propositions, validation et refus, se lance avec Docker Compose
+(voir le [README principal](../../README.md)). Capture : `captures/demo/01-assistant.png`.
 
 ![Assistant](captures/demo/01-assistant.png)
 
 ## 5. Propositions, validation et refus sur le vrai catalogue
 
-L'orchestrateur réel ne produit aucune proposition sans Analysis. Pour tester le catalogue réel, on
-écrit directement avec le jeton du client `demo`, en respectant le contrat :
+Sans Analysis (cas de ce guide), l'orchestrateur ne produit aucune proposition. Pour tester le
+catalogue réel ici, on écrit directement avec le jeton du client `demo`, en respectant le contrat :
 
 ```bash
 C=http://127.0.0.1:28003

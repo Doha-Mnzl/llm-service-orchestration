@@ -119,11 +119,13 @@ Exécutée sur la base neuve `lso_demo_p25_test`, voir le [guide](guide-demo.md)
 
 ## Non testé ou bloqué
 
+> Tableau établi pendant la phase Partie 3 seule. Mise à jour du 12/12/2026 après intégration des trois parties : les deux premières lignes sont désormais couvertes (voir colonne « Raison »).
+
 | Élément | Raison |
 |---|---|
-| Scénario « retirer / remplacer » sur les vrais services | Worker Analysis et RabbitMQ (Partie 1) absents |
-| Docker Compose complet | `docker-compose.yml` est un squelette de deux lignes de commentaires (aucun service défini) ; proposition fournie, non appliquée |
+| Scénario « retirer / remplacer » sur les vrais services | **Résolu** : vérifié de bout en bout le 12/12/2026 avec Docker Compose, 2 workers Analysis et Groq (proposition validée n° 3, refus n° 4, tous deux vérifiés dans le catalogue) |
+| Docker Compose complet | **Résolu** (PR #18 à #20) : `docker-compose.yml` complet ; démarrage à froid (`down -v` puis `up -d --build --wait --scale analysis=2`) vérifié le 12/12/2026 |
 | Vrai LLM (Groq, Ollama) | Hors périmètre de la Partie 3 |
 | Tests d'intégration « live » sur une pile externe | Les fichiers `tests/integration/*` de l'ancienne version ne sont pas restaurés : ils reposaient sur le mode legacy et des variables `LIVE_*`. Le contrat avec l'orchestrateur est couvert par `tests/decisions/test_orchestrator_contract.py` |
-| Tests de charge et de panne globaux | Partie 1 |
+| Tests de charge et de panne globaux | Réalisés par la Partie 1 (voir README principal, section tests de charge) |
 | Un `409` « devises mélangées » dans la démonstration | Toutes les données sont en MAD ; couvert par `tests/sales/` |
