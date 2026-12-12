@@ -120,6 +120,10 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-fake}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-1500}
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-low}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434/v1}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1}
       USE_MOCK_SERVICES: "false"
       SALES_URL: http://sales:8001
       INVENTORY_URL: http://inventory:8002
@@ -128,6 +132,9 @@ services:
       CATALOG_TOKEN: ${CATALOG_TOKEN:-${CATALOG_TOKEN_ORCHESTRATOR:-}}
       HTTP_TIMEOUT: "5"
       ANALYSIS_TIMEOUT: "15"
+    extra_hosts:
+      # Ollama tourne sur la machine hôte : nom déjà défini par Docker Desktop, à ajouter sous Linux.
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:${LSO_ORCHESTRATOR_PORT:-8000}:8000"
     depends_on:

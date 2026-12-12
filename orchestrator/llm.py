@@ -25,6 +25,9 @@ from orchestrator.tools import to_openai_schema
 
 log = logging.getLogger("orchestrator.llm")
 
+# Plafond du second essai après une réponse tronquée (limite doublée, sans dépasser ce nombre).
+MAX_TOKENS_CEILING = 4096
+
 
 class LLMUnavailable(Exception):
     pass
@@ -179,35 +182,34 @@ class OpenAICompatibleLLM:
         self.model = model
         self.api_key = api_key
 
+    @property
+    def _max_tokens_key(self) -> str:
+        # Groq (API OpenAI récente) : max_completion_tokens ; Ollama (compatibilité OpenAI) : max_tokens.
+        return "max_tokens" if self.name == "ollama" else "max_completion_tokens"
+
     async def next_step(self, messages: list[dict]) -> LLMStep:
-        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         payload = {"model": self.model, "messages": messages, "tools": to_openai_schema(),
                    "tool_choice": "auto", "parallel_tool_calls": True, "temperature": 0}
-        if settings.llm_reasoning_effort and "gpt-oss" in self.model:
+        if settings.llm_reasoning_effort and self.name == "groq" and "gpt-oss" in self.model:
             payload["reasoning_effort"] = settings.llm_reasoning_effort
-        resp = None
-        t0 = time.perf_counter()
-        for attempt in range(1 + settings.llm_retries):
-            try:
-                async with httpx.AsyncClient(timeout=settings.llm_timeout) as client:
-                    resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
-            except httpx.HTTPError as e:
-                log.warning("%s : erreur réseau (%s), essai %d", self.name, type(e).__name__, attempt + 1)
-                if attempt == settings.llm_retries:
-                    raise LLMUnavailable(f"{self.name} : {type(e).__name__} {e}") from e
-                await asyncio.sleep(1 + attempt)
-                continue
-            # 429 = limite de l'offre gratuite ; 5xx = panne passagère : on attend puis on réessaie.
-            if (resp.status_code == 429 or resp.status_code >= 500) and attempt < settings.llm_retries:
-                wait = _retry_after(resp, default=2 * (attempt + 1))
-                log.warning("%s : HTTP %d, nouvel essai dans %.1f s", self.name, resp.status_code, min(wait, 20))
-                await asyncio.sleep(min(wait, 20))
-                continue
-            break
-        if resp.status_code >= 400:
-            raise LLMUnavailable(f"{self.name} : HTTP {resp.status_code} {resp.text[:200]}")
+        limit = settings.llm_max_tokens
+        if limit > 0:
+            payload[self._max_tokens_key] = limit
 
-        body = resp.json()
+        t0 = time.perf_counter()
+        body = await self._post(payload)
+        # finish_reason == "length" : la réponse a été coupée par la limite de jetons. Un texte ou des
+        # arguments d'outil tronqués ne doivent jamais passer pour une réponse complète (statut ok).
+        if _finish_reason(body) == "length" and limit > 0:
+            bigger = min(limit * 2, MAX_TOKENS_CEILING)
+            log.warning("%s : réponse tronquée à %d jetons, nouvel essai avec %d", self.name, limit, bigger)
+            payload = {**payload, self._max_tokens_key: bigger}  # nouvelle requête, sans modifier l'envoyée
+            body = await self._post(payload)
+        if _finish_reason(body) == "length":
+            raise LLMUnavailable(f"{self.name} : réponse tronquée (limite de "
+                                 f"{payload.get(self._max_tokens_key, 'sans limite')} jetons atteinte) ; "
+                                 "augmenter LLM_MAX_TOKENS")
+
         usage = body.get("usage") or {}
         log.info("%s : étape LLM en %.1f s (%s jetons en entrée, %s en sortie)", self.name,
                  time.perf_counter() - t0, usage.get("prompt_tokens", "?"), usage.get("completion_tokens", "?"))
@@ -220,6 +222,46 @@ class OpenAICompatibleLLM:
                 args = {"_invalid_json": c["function"].get("arguments")}
             calls.append(ToolCall(id=c["id"], name=c["function"]["name"], args=args))
         return LLMStep(tool_calls=calls, text=msg.get("content"))
+
+    async def _post(self, payload: dict) -> dict:
+        """Un appel au LLM, avec reprises sur coupure réseau, 429 (limite Groq) et 5xx."""
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        resp = None
+        for attempt in range(1 + settings.llm_retries):
+            try:
+                async with httpx.AsyncClient(timeout=settings.llm_timeout) as client:
+                    resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+            except httpx.HTTPError as e:
+                log.warning("%s : erreur réseau (%s), essai %d", self.name, type(e).__name__, attempt + 1)
+                if attempt == settings.llm_retries:
+                    raise LLMUnavailable(f"{self.name} : {type(e).__name__} {e}") from e
+                await asyncio.sleep(1 + attempt)
+                continue
+            # Le modèle a produit un appel d'outil mal formé (Groq : 400 « tool_use_failed »). C'est
+            # aléatoire : on relance la même requête, sans attendre.
+            if resp.status_code == 400 and "tool_use_failed" in resp.text and attempt < settings.llm_retries:
+                log.warning("%s : appel d'outil mal formé par le modèle, nouvel essai (%s)", self.name,
+                            resp.text[:300])
+                continue
+            # 429 = limite de l'offre gratuite ; 5xx = panne passagère : on attend puis on réessaie.
+            if (resp.status_code == 429 or resp.status_code >= 500) and attempt < settings.llm_retries:
+                wait = _retry_after(resp, default=2 * (attempt + 1))
+                log.warning("%s : HTTP %d, nouvel essai dans %.1f s (%s)", self.name, resp.status_code,
+                            min(wait, 20), resp.text[:400])
+                await asyncio.sleep(min(wait, 20))
+                continue
+            break
+        if resp.status_code >= 400:
+            log.error("%s : HTTP %d définitif : %s", self.name, resp.status_code, resp.text[:800])
+            raise LLMUnavailable(f"{self.name} : HTTP {resp.status_code} {resp.text[:200]}")
+        return resp.json()
+
+
+def _finish_reason(body: dict) -> str | None:
+    try:
+        return body["choices"][0].get("finish_reason")
+    except (KeyError, IndexError, TypeError):
+        return None
 
 
 def _retry_after(resp: httpx.Response, default: float) -> float:
