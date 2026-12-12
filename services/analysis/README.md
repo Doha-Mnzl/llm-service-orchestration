@@ -6,7 +6,7 @@ Le service Analyse est un microservice chargé d'identifier les produits peu per
 
 Il communique avec les autres microservices à travers leurs API REST et utilise RabbitMQ pour recevoir les demandes d'analyse et retourner les résultats via RPC.
 
-Il possède sa propre base de données PostgreSQL pour stocker l'historique des résultats d'analyse.
+Il utilise l'instance PostgreSQL partagée du projet (base `lso`) avec son propre rôle `lso_analysis` : ses tables (`analysis_results`, `analysis_rpc_results`) stockent l'historique des résultats d'analyse et les réponses RPC pour l'idempotence. Il ne lit pas les tables des autres services : il passe par leurs API REST.
 
 ## Fonctionnalités
 

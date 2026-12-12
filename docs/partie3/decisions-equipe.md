@@ -102,7 +102,7 @@ L'orchestrateur et son contrat n'ont **pas** été modifiés par la Partie 3. Co
 | 2 | **Résolu** (PR #18 à #20) : `docker-compose.yml` complet | — |
 | 3 | **Résolu** (PR #19) : un rôle PostgreSQL par schéma, sans droit DDL, et un rôle propriétaire pour la migration | — |
 | 4 | Fenêtre de demande (30 j) et seuil de surstock (180 j) non validés | Valider D-4 avec les règles du worker |
-| 5 | Volume PostgreSQL et sauvegardes non définis ; `--reset` et `--allow-data-loss` sont destructifs | Définir un volume persistant ; exiger une sauvegarde avant tout `--reset` |
+| 5 | **Partiellement résolu** : volume persistant `lso_postgres_data` défini dans `docker-compose.yml`. Pas de politique de sauvegarde (données fictives, régénérables). `--reset` reste refusé sur une base non vide sans `--allow-data-loss` (et `--allow-decision-loss` pour les décisions humaines) | Hors périmètre du projet : faire une sauvegarde avant tout `--reset` sur des données réelles |
 
 ## 5. Limites restantes de la Partie 3
 
