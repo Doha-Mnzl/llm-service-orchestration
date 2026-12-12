@@ -152,7 +152,7 @@ python -m pytest -q
 - `RABBITMQ_URL`: a reachable RabbitMQ. Otherwise, RabbitMQ tests are skipped.
 
 **Verified run** on 12/12/2026 on the `develop` branch, with Python 3.13, PostgreSQL 16
-and RabbitMQ 3.12 running locally: **649 tests passed, 0 failed, 0 skipped**. Without PostgreSQL and
+and RabbitMQ 3.12 running locally: **652 tests passed, 0 failed, 0 skipped**. Without PostgreSQL and
 RabbitMQ, some tests are skipped (not failed).
 
 | Measure | Result |

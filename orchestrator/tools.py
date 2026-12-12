@@ -57,6 +57,10 @@ class ReplacementsArgs(_Args):
     def _un_seul_choix(self):
         if (self.product_id is None) == (self.product_ids is None):
             raise ValueError("indiquer soit product_id, soit product_ids")
+        if self.product_ids is not None:
+            # Un produit répété (le LLM le fait parfois) donnerait deux demandes RPC avec le même
+            # identifiant de corrélation : on ne garde que la première occurrence, dans l'ordre.
+            self.product_ids = list(dict.fromkeys(self.product_ids))
         return self
 
 

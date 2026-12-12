@@ -31,9 +31,10 @@ async def _call_once(tool: Tool, args: dict, headers: dict[str, str], correlatio
     # d'un par produit, ce qui évite la limite de jetons par minute de Groq.
     if tool.name == "find_replacements" and args.get("product_ids"):
         single = {k: v for k, v in args.items() if k != "product_ids"}
+        product_ids = list(dict.fromkeys(args["product_ids"]))  # un doublon partagerait l'identifiant RPC
         tasks = [asyncio.ensure_future(_call_once(tool, {**single, "product_id": pid}, headers,
                                                   f"{correlation_id}.{pid}" if correlation_id else ""))
-                 for pid in args["product_ids"]]
+                 for pid in product_ids]
         try:
             results = await asyncio.gather(*tasks)
         except BaseException:
@@ -43,7 +44,7 @@ async def _call_once(tool: Tool, args: dict, headers: dict[str, str], correlatio
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             raise
-        return {"results": [{"product_id": pid, **res} for pid, res in zip(args["product_ids"], results)]}
+        return {"results": [{"product_id": pid, **res} for pid, res in zip(product_ids, results)]}
 
     # Mode développement : faux services, avec pannes simulées.
     if settings.use_mock_services:
