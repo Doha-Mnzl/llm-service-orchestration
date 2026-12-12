@@ -150,7 +150,7 @@ python -m pytest -q
 - `RABBITMQ_URL` : RabbitMQ joignable. Sinon, les tests RabbitMQ sont ignorés.
 
 **Exécution vérifiée** le 12/12/2026 sur la branche `develop`, avec Python 3.13,
-PostgreSQL 16 et RabbitMQ 3.12 en local : **652 tests réussis, 0 échec, 0 ignoré**. Sans PostgreSQL ni
+PostgreSQL 16 et RabbitMQ 3.12 en local : **663 tests réussis, 0 échec, 0 ignoré**. Sans PostgreSQL ni
 RabbitMQ, une partie des tests est ignorée (et non en échec).
 
 | Mesure | Résultat |

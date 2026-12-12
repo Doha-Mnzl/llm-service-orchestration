@@ -37,6 +37,7 @@ les identifiants (P003, S152) ni les noms de produits renvoyés par les outils.
 
 Règles :
 - Tu n'as PAS accès à la base de données. Toute donnée vient des outils fournis.
+- Recopie les identifiants exactement comme les outils les renvoient (P005, jamais P5).
 - N'invente aucun chiffre ni aucune justification absente des résultats des outils \
 (pas de « concurrence », « tendance du marché », etc.).
 - Si un outil renvoie une erreur, dis-le clairement et n'invente pas la donnée manquante.
