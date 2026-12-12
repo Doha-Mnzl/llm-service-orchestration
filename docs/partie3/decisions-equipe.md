@@ -90,7 +90,7 @@ L'orchestrateur et son contrat n'ont **pas** été modifiés par la Partie 3. Co
 | 1 | Le texte du faux LLM écrit « € » alors que les données sont en `MAD`. Observé : « Écouteurs Bluetooth (S104, 24.0 €) » en mode simulé | `orchestrator/llm.py:149` (le symbole n'apparaît qu'ici ; les prix des mocks sont « en euros » par la convention de `docs/api.md`) | Utiliser le champ `currency` renvoyé par les services (D-1) |
 | 2 | Le faux LLM formate `quantity` et `coverage_days` sans gérer `null` : « stock None (None j) » possible ; `trend_6m` nul lève une `TypeError` | `orchestrator/llm.py:142-143` | Afficher « non disponible » quand la valeur est `null` |
 | 3 | Les propositions en attente vivent dans la mémoire du processus (`PENDING`) : perdues au redémarrage | `orchestrator/agent.py` | Option : créer la proposition dans le catalogue avec `decision: pending`, puis `/approve` ou `/refuse` |
-| 4 | `docs/api.md` ne correspond plus aux services : « montants en euros », `/health` réduit à `{"status":"ok"}`, `/stocks/alerts` sans `critical`, pas de code `400`, pas de devise par ligne | `docs/api.md` | Reprendre [api.md](api.md) comme référence |
+| 4 | **Résolu** : `docs/api.md` renvoie désormais à [api.md](api.md) comme référence des routes des services (devise par ligne, codes d'erreur) | `docs/api.md` | — |
 | 5 | Le service des ventes répond `409` quand le périmètre mélange des devises | outil `get_sales_summary` | Traiter ce `409` comme une erreur métier lisible, pas comme une panne |
 | 6 | Le catalogue en mode legacy rejette (`401`) tout appel de l'orchestrateur actuel, qui envoie toujours `decision`, `decided_by` et `Idempotency-Key` | contrat D-3 | Ne jamais activer le mode legacy ; `CATALOG_TOKEN` doit valoir le jeton `orchestrator:<jeton>` du catalogue |
 
@@ -98,9 +98,9 @@ L'orchestrateur et son contrat n'ont **pas** été modifiés par la Partie 3. Co
 
 | # | Constat | Proposition |
 |---|---|---|
-| 1 | Le worker Analysis et RabbitMQ sont absents : `services/analysis/` ne contient qu'un README et les outils `find_underperforming_products` et `find_replacements` échouent avec « appel RabbitMQ pas encore branché » | Brancher le worker ; lire les données par REST (D-2) |
-| 2 | `docker-compose.yml` est un squelette de deux lignes de commentaires (aucun service défini) | Reprendre [compose-proposition.yml](compose-proposition.yml) (non appliquée) |
-| 3 | Un seul rôle PostgreSQL pour tous les services | Un rôle par schéma, sans droit DDL ; un rôle propriétaire pour la migration |
+| 1 | **Résolu** (PR #11, #20) : workers Analysis branchés par RabbitMQ, lecture des données par REST (D-2) | — |
+| 2 | **Résolu** (PR #18 à #20) : `docker-compose.yml` complet | — |
+| 3 | **Résolu** (PR #19) : un rôle PostgreSQL par schéma, sans droit DDL, et un rôle propriétaire pour la migration | — |
 | 4 | Fenêtre de demande (30 j) et seuil de surstock (180 j) non validés | Valider D-4 avec les règles du worker |
 | 5 | Volume PostgreSQL et sauvegardes non définis ; `--reset` et `--allow-data-loss` sont destructifs | Définir un volume persistant ; exiger une sauvegarde avant tout `--reset` |
 

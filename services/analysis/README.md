@@ -85,7 +85,7 @@ Paramètres :
 - `product_id` : identifiant du produit, format `P` suivi de 3 à 5 chiffres.
 - `max_results` : nombre maximal de résultats, entre 1 et 10.
 
-**Note :** La recherche réelle de produits de remplacement reste en attente de l'intégration et de la validation de l'API Catalogue. Pour le moment, le Worker retourne le statut `pending_data_integration`.
+Le Worker interroge le catalogue fournisseurs (`/catalog/candidates/{id}`) et renvoie les candidats dans `candidates`.
 
 ## Configuration
 
@@ -93,9 +93,8 @@ Variables d'environnement :
 
 | Variable | Description | Valeur par défaut |
 |---|---|---|
-| `ANALYSIS_DATABASE_URL` | URL de connexion PostgreSQL | `postgresql+psycopg2://analysis_user:analysis_pass@localhost:5432/analysis_db` |
-| `RABBITMQ_HOST` | Adresse du serveur RabbitMQ | `localhost` |
-| `RABBITMQ_PORT` | Port RabbitMQ | `18081` |
+| `ANALYSIS_DATABASE_URL` | URL de connexion PostgreSQL. Dans Docker Compose : rôle `lso_analysis` sur la base `lso` | `postgresql+psycopg2://analysis_user:analysis_pass@localhost:5432/analysis_db` (exécution locale seulement) |
+| `RABBITMQ_URL` | Adresse de RabbitMQ | `amqp://guest:guest@localhost:5672/` |
 | `SALES_URL` | URL du service Sales | `http://localhost:8001` |
 | `INVENTORY_URL` | URL du service Inventory | `http://localhost:8002` |
 | `CATALOG_URL` | URL du service Catalog | `http://localhost:8003` |
@@ -105,7 +104,9 @@ Les valeurs peuvent être adaptées selon l'environnement d'exécution.
 
 ## Base de données
 
-Le service Analyse utilise sa propre base de données PostgreSQL nommée `analysis_db`.
+Dans Docker Compose, le service Analyse utilise la base commune `lso` avec son propre rôle
+(`lso_analysis`, décision D-6). Les migrations `001` à `003` créent `analysis_results` et
+`analysis_rpc_results` (résultats des requêtes RPC, pour l'idempotence par `correlation_id`).
 
 La migration initiale `migrations/001_init.sql` crée la table suivante :
 
@@ -248,11 +249,9 @@ Chaque réplique renouvelle sa sonde locale lorsque ses deux consommateurs sont 
 - Construction de l'image Docker : réussie.
 - Démarrage du conteneur Analysis : réussi.
 
-### Fonctionnalités en attente
+### Intégration finale
 
-- Validation de l'intégration réelle avec le service Sales.
-- Validation de l'intégration réelle avec le service Inventory.
-- Validation de l'intégration réelle avec le service Catalog.
-- Implémentation complète de la recherche de produits de remplacement.
-
-L'intégration réelle avec les autres microservices reste dépendante de la disponibilité et de la validation de leurs APIs.
+- Intégration réelle avec les services Sales, Inventory et Catalog : validée.
+- Recherche de produits de remplacement : implémentée et validée avec le catalogue réel.
+- Scénario complet avec l'orchestrateur (RPC, 2 workers, validation humaine) : validé sur la version
+  finale de `develop`. Résultats de fiabilité et de charge : [docs/phase-3-fiabilite-docker.md](../../docs/phase-3-fiabilite-docker.md).

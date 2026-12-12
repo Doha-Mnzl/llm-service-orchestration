@@ -5,7 +5,10 @@
 > L'orchestrateur utilise déjà ces formats dans ses faux services (`orchestrator/mock_services.py`).
 
 Conventions communes :
-- JSON en entrée et en sortie, montants en euros, identifiants `P001` (produit du site) et `S101` (produit fournisseur).
+- JSON en entrée et en sortie, montants dans la devise indiquée sur chaque ligne (DH dans les données fictives),
+  identifiants `P001` (produit du site) et `S101` (produit fournisseur).
+- Ce document décrit le contrat vu par l'orchestrateur. La référence détaillée des routes des services
+  (champs, devises, codes d'erreur) est [docs/partie3/api.md](partie3/api.md).
 - Chaque service expose `GET /health` → `{"status": "ok"}` (utilisé par l'interface et les tests de panne).
 - Erreurs : `404` si l'objet n'existe pas, `422` si les paramètres sont invalides, `5xx` = panne.
 

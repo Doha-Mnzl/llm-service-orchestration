@@ -73,5 +73,6 @@ Ne pas utiliser docker compose down -v.
 - phase-3-fiabilite-docker.md
 - phase-4-isolation-postgresql.md
 
-L'intégration finale du RPC orchestrateur reste à valider
-après fusion des branches de l'équipe.
+L'intégration RPC orchestrateur ↔ workers est validée sur la version finale de
+`develop` : scénario « retirer / remplacer » de bout en bout avec 2 workers, puis
+validation et refus enregistrés dans le catalogue.
