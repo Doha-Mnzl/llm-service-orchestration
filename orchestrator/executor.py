@@ -94,7 +94,8 @@ async def execute(tool: Tool, args: dict, headers: dict[str, str] | None = None)
         attempts = attempt + 1
         try:
             # marge de 1 s : le délai propre à l'appel (HTTP ou RPC) se déclenche en premier
-            return await asyncio.wait_for(_call_once(tool, args, headers, correlation_id), timeout=timeout + 1), attempts
+            result = await asyncio.wait_for(_call_once(tool, args, headers, correlation_id), timeout=timeout + 1)
+            return add_totals(tool, result), attempts
         except rpc.AnalysisReplyError as e:  # le worker a répondu par une erreur : la rejouer ne sert à rien
             raise ServiceUnavailable(tool.service, str(e), attempts) from e
         except (httpx.TransportError, ConnectionError, asyncio.TimeoutError) as e:
@@ -102,6 +103,37 @@ async def execute(tool: Tool, args: dict, headers: dict[str, str] | None = None)
             if attempt < settings.max_retries:
                 await asyncio.sleep(0.2 * (attempt + 1))  # petite attente croissante
     raise ServiceUnavailable(tool.service, last_error, attempts)
+
+
+def add_totals(tool: Tool, result: dict) -> dict:
+    """Ajoute les totaux exacts à la synthèse des ventes.
+
+    Le service renvoie une ligne par produit (jusqu'à 60) et aucun total. Laissé au LLM, le calcul
+    était faux (revue live du 12/12/2026 : 2 236 236 au lieu de 1 583 979 MAD). L'orchestrateur
+    calcule donc les sommes lui-même ; le LLM n'a plus qu'à les recopier et à les expliquer.
+    """
+    if tool.name != "get_sales_summary" or not isinstance(result, dict):
+        return result
+    items = result.get("items")
+    if not isinstance(items, list):
+        return result
+
+    def total(field: str) -> float:
+        return sum(float(item.get(field) or 0) for item in items if isinstance(item, dict))
+
+    revenue = round(total("revenue"), 2)
+    margin = round(total("gross_margin"), 2)
+    previous = round(total("previous_revenue"), 2)
+    return {**result, "totals": {
+        "products": len(items),
+        "units_sold": int(total("units_sold")),
+        "revenue": revenue,
+        "gross_margin": margin,
+        "margin_rate": round(margin / revenue, 4) if revenue else None,
+        "previous_revenue": previous,
+        "revenue_change": round(revenue / previous - 1, 4) if previous else None,
+        "currency": result.get("currency"),
+    }}
 
 
 def _timeout(tool: Tool) -> float:
