@@ -27,7 +27,7 @@ lets the manager **approve or refuse** each decision.
 |---|---|
 | Report (PDF, French, 19 pages) | [docs/rapport.pdf](docs/rapport.pdf) |
 | Defense presentation (PDF, French) | [docs/soutenance/](docs/soutenance/) · [open](docs/soutenance/Orchestration%20intelligente%20de%20services%20par%20un%20LLM.pdf) |
-| Demo video | [Watch the video (Google Drive)](https://drive.google.com/file/d/1eEI8-BVSQkK4bbdxxgGYBs90J4-h5DL6/view) |
+| Demo video | [Watch the video (Google Drive)](https://drive.google.com/file/d/1uj1bVmmRvaTZRT3cYw0Q8qAJhDo_Xy_T/view) |
 | Deployment diagram | [docs/deployment-diagram.md](docs/deployment-diagram.md) |
 | Load test results | [docs/load-test-results.md](docs/load-test-results.md) |
 | Sequence diagram | [docs/diagrams/sequence.md](docs/diagrams/sequence.md) |

@@ -10,7 +10,7 @@
 |---|---|
 | Rapport (PDF, 19 pages) | [docs/rapport.pdf](docs/rapport.pdf) |
 | Présentation de la soutenance (PDF) | [docs/soutenance/](docs/soutenance/) · [ouvrir](docs/soutenance/Orchestration%20intelligente%20de%20services%20par%20un%20LLM.pdf) |
-| Vidéo de démonstration | [Voir la vidéo (Google Drive)](https://drive.google.com/file/d/1eEI8-BVSQkK4bbdxxgGYBs90J4-h5DL6/view) |
+| Vidéo de démonstration | [Voir la vidéo (Google Drive)](https://drive.google.com/file/d/1uj1bVmmRvaTZRT3cYw0Q8qAJhDo_Xy_T/view) |
 | Diagramme de déploiement | [docs/deployment-diagram.md](docs/deployment-diagram.md) |
 | Résultats du test de charge | [docs/load-test-results.md](docs/load-test-results.md) |
 | Diagramme de séquence | [docs/diagrams/sequence.md](docs/diagrams/sequence.md) |
