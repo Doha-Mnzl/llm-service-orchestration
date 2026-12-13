@@ -28,7 +28,7 @@ flowchart LR
     F -->|REST| O[Orchestrateur<br/>FastAPI :8000]
     O <-->|API OpenAI| L[LLM<br/>Groq / Ollama / faux]
     O -->|REST| SV
-    O -->|RPC| Q[(RabbitMQ)]
+    O -->|requête / réponse| Q[(RabbitMQ)]
     Q --> W[Workers d'analyse<br/>×1, ×2 ou ×3]
     W -->|REST| SV
     subgraph SV [Services métier]
@@ -135,7 +135,7 @@ Les questions hors périmètre (météo, culture générale…) et les tentative
 | Un worker tombe en pleine tâche | RabbitMQ redonne la tâche à un autre worker |
 | RabbitMQ redémarre | Les workers et l'orchestrateur se reconnectent automatiquement |
 | LLM indisponible ou limite de Groq atteinte (429) | Reprises avec attente, puis message d'erreur clair |
-| Requête RPC rejouée | Même `correlation_id` : le worker renvoie le résultat déjà calculé, sans doublon |
+| Tâche d'analyse rejouée | Même `correlation_id` : le worker renvoie le résultat déjà calculé, sans doublon |
 
 ## Tests et résultats
 
@@ -161,7 +161,7 @@ RabbitMQ, une partie des tests est ignorée (et non en échec).
 | Mesure | Résultat |
 |---|---|
 | Choix des outils par le LLM, 30 questions | Groq **25/30 (83 %)**, faux LLM 12/30 (40 %) — [détail](tests/evaluation/results/summary.md) |
-| Charge (RPC d'analyse) | **216/216 requêtes réussies** par campagne, soit 72 par configuration (1, 2 et 3 workers) ; débit 8,2 → 15,5 → 21,9 req/s et p95 569 → 272 → 250 ms |
+| Charge (tâches d'analyse via RabbitMQ) | **216/216 requêtes réussies** par campagne, soit 72 par configuration (1, 2 et 3 workers) ; débit 8,2 → 15,5 → 21,9 req/s et p95 569 → 272 → 250 ms |
 | Scénarios de panne Docker | Tous réussis — [compte rendu](docs/phase-3-fiabilite-docker.md) |
 | Question de retrait complète avec Groq | Environ 3 à 4 s (4 appels au LLM) |
 

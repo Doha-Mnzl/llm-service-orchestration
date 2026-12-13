@@ -10,10 +10,11 @@ Microservice central (FastAPI) : reçoit les demandes, dialogue avec le LLM, con
 |---|---|
 | `main.py` | Routes de l'API (`/health`, `/chat`, `/tools`, `/actions/...`, `/services/health`) |
 | `agent.py` | Boucle LLM → contrôle → exécution, validation humaine, gestion des pannes |
-| `tools.py` | Liste blanche des outils et validation des arguments (pydantic) |
-| `llm.py` | Faux LLM, Groq et Ollama, interchangeables par `LLM_PROVIDER` |
+| `tools.py` | Liste blanche des outils et validation des arguments (pydantic) ; formes courtes corrigées (`P5` → `P005`), doublons retirés |
+| `llm.py` | Faux LLM, Groq et Ollama, interchangeables par `LLM_PROVIDER` ; reprises (429, appel mal formé, réponse tronquée) |
+| `language.py` | Langue de réponse (français, anglais, arabe) choisie par l'orchestrateur |
 | `executor.py` | Appels aux services : timeout, 2 reprises |
-| `rpc.py` | Client RPC RabbitMQ du service d'analyse (`reply_to` + `correlation_id`, tâches persistantes qui expirent) |
+| `rpc.py` | Client RabbitMQ du service d'analyse : requête/réponse par messagerie asynchrone (`reply_to` + `correlation_id`, tâches persistantes qui expirent) |
 | `mock_services.py` | Faux services pour avancer sans les parties 1 et 3 |
 | `config.py` | Réglages par variables d'environnement |
 
@@ -33,14 +34,31 @@ Ouvrir http://127.0.0.1:8000/docs et tester `POST /chat` avec
 |---|---|---|
 | `LLM_PROVIDER` | `fake`, `groq`, `ollama` | `fake` |
 | `GROQ_API_KEY` | clé Groq (ne jamais la commiter : fichier `.env`) | — |
+| `GROQ_MODEL` | modèle Groq | `openai/gpt-oss-120b` |
+| `LLM_MAX_TOKENS` | longueur maximale d'une réponse du LLM (une réponse tronquée est relancée avec une limite doublée, au plus 4 096) | `1500` |
+| `LLM_REASONING_EFFORT` | effort de raisonnement des modèles gpt-oss sur Groq | `low` |
+| `LLM_TIMEOUT`, `LLM_RETRIES` | délai d'un appel au LLM (s) et nombre de reprises | `30`, `2` |
+| `OLLAMA_URL`, `OLLAMA_MODEL` | serveur et modèle Ollama | `http://localhost:11434/v1`, `llama3.1` |
 | `USE_MOCK_SERVICES` | `true` / `false` | `true` |
 | `CATALOG_TOKEN` | jeton de service de l'orchestrateur ; même valeur que `orchestrator:<jeton>` dans `CATALOG_SERVICE_TOKENS` du catalogue (fichier `.env`, jamais commité) | vide |
 | `FAIL_SERVICES` | ex. `inventory,analysis` : simule des pannes | vide |
-| `MAX_RETRIES`, `HTTP_TIMEOUT`, `MAX_TOOL_CALLS` | | `2`, `5`, `15` |
+| `MAX_RETRIES`, `HTTP_TIMEOUT`, `MAX_TOOL_CALLS`, `MAX_LLM_STEPS` | | `2`, `5`, `15`, `15` |
 | `RABBITMQ_URL` | adresse de RabbitMQ (service d'analyse) | `amqp://guest:guest@localhost:5672/` |
 | `ANALYSIS_TIMEOUT` | délai d'une tâche d'analyse, en secondes | `15` |
 
 Exemple de panne simulée : `FAIL_SERVICES=inventory uvicorn orchestrator.main:app --port 8000`
+
+## Langue de réponse
+
+`language.py` choisit la langue avant chaque question et la transmet au LLM dans un message système :
+1. demande explicite (« réponds en arabe », « answer in English », « أجب بالفرنسية ») ;
+2. sinon, question en alphabet arabe → arabe ;
+3. sinon, mots courants anglais → anglais ;
+4. sinon, français.
+
+Seul le vrai LLM (Groq, Ollama) applique cette consigne : le faux LLM comprend et répond en français.
+Les messages écrits par l'orchestrateur lui-même (pannes, avertissements, résultat d'une validation)
+restent en français. Les identifiants et noms de produits ne sont jamais traduits.
 
 ## Validation humaine et contrat du catalogue
 
@@ -58,9 +76,14 @@ Exemple de panne simulée : `FAIL_SERVICES=inventory uvicorn orchestrator.main:a
 ## Service d'analyse (RabbitMQ)
 
 `find_underperforming_products` et `find_replacements` sont envoyés aux workers par RabbitMQ (files
-durables `analysis.underperforming` et `analysis.replacements`, format dans `docs/api.md`) :
+durables `analysis.underperforming` et `analysis.replacements`, format dans `docs/api.md`). C'est le
+modèle requête/réponse de la messagerie asynchrone (et non un RPC classique de type RMI ou CORBA) :
+l'orchestrateur publie une tâche, un worker libre la prend, et la réponse revient dans une file dédiée.
 
-- chaque tâche porte `reply_to` (file de réponse de l'orchestrateur) et un `correlation_id` unique ;
+- `find_replacements` accepte `product_ids` (1 à 10) : une tâche par produit, en parallèle, sur tous les workers ;
+
+- chaque tâche porte `reply_to` (file de réponse de l'orchestrateur) et un `correlation_id` unique,
+  réutilisé à chaque reprise : le worker reconnaît une tâche déjà traitée (idempotence) ;
 - elle expire après `ANALYSIS_TIMEOUT` : une tâche abandonnée n'est pas traitée plus tard ;
 - pas de réponse à temps : 2 reprises, puis arrêt de l'analyse avec un message clair ;
 - réponse d'erreur du worker (`{"status": "error", "message": …}`) ou hors contrat (pas de `items` /
@@ -69,7 +92,9 @@ durables `analysis.underperforming` et `analysis.replacements`, format dans `doc
 
 ## Tests
 
+Depuis la racine du dépôt (voir le README principal pour l'installation complète) :
+
 ```bash
-pytest -v                     # tests/test_rpc.py : ignoré si RabbitMQ est injoignable
+pytest -v                     # sans PostgreSQL ni RabbitMQ, les tests concernés sont ignorés
 docker run -d --name rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:3-management   # pour les lancer
 ```
