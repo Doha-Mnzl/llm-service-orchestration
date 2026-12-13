@@ -37,6 +37,8 @@ L'augmentation du nombre de workers améliore le débit de traitement :
 
 La latence P95 diminue également, passant de 568,70 ms avec un worker à 250,03 ms avec trois workers.
 
+**Méthode de calcul du P95 :** le percentile 95 est calculé séparément pour chacune des trois séries de mesures. La valeur finale présentée dans le tableau correspond à la médiane des trois valeurs P95 obtenues.
+
 Les trois configurations ont traité avec succès les 72 requêtes mesurées, sans échec.
 
 Ces résultats montrent que la réplication des workers améliore la capacité de traitement et réduit le temps de réponse. Le gain de débit reste positif avec trois workers, tandis que la réduction de la latence devient moins importante entre deux et trois workers.
