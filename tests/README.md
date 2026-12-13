@@ -33,12 +33,16 @@ La base de `TEST_DATABASE_URL` doit être **dédiée aux tests** (son nom contie
 
 Le script publie directement dans la file `analysis.underperforming` : il sollicite les workers sans passer par l'orchestrateur ni par un LLM. Il ne démarre ni ne met à l'échelle aucun conteneur, et refuse de tourner sans confirmation explicite d'un environnement isolé.
 
+**Environnement isolé.** Le test écrit des résultats d'analyse dans la base du worker : ne le lancez jamais sur une pile contenant des données à conserver. Utilisez un projet Docker Compose séparé, avec ses propres volumes, et arrêtez d'abord la pile de démonstration (ou changez les ports `LSO_*` dans le `.env`) pour éviter les conflits de ports. Les variables `LOAD_TEST_ISOLATED` et `LOAD_TEST_WORKER_DB_ISOLATED` sont des confirmations de l'opérateur : le script ne peut pas vérifier lui-même l'isolation.
+
 ```bash
-docker compose up -d --wait --scale analysis=2      # 1, 2 ou 3 workers
+docker compose down                                          # arrêter la pile de démonstration
+docker compose -p lso-bench up -d --build --wait --scale analysis=2   # pile isolée, 1, 2 ou 3 workers
 LOAD_TEST_ISOLATED=YES LOAD_TEST_WORKER_DB_ISOLATED=YES \
-LOAD_TEST_RABBITMQ_URL=amqp://<utilisateur>:<mot de passe>@localhost:5672/ \
+LOAD_TEST_RABBITMQ_URL='amqp://<utilisateur>:<mot de passe>@localhost:5672/' \
 LOAD_TEST_ALLOWED_HOST=localhost \
 python tests/load_test.py --workers 2
+docker compose -p lso-bench down -v                         # supprimer la pile isolée et ses volumes
 ```
 
 Par défaut : 4 requêtes de préchauffage, 3 séries de 24 requêtes, 4 en parallèle. Résultats et graphique : [docs/load-test-results.md](../docs/load-test-results.md).
