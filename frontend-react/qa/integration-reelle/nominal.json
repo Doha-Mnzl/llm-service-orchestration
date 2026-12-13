@@ -1,0 +1,282 @@
+{
+  "health": {
+    "status": "ok",
+    "version": "0.2.0",
+    "llm": "ollama",
+    "model": null,
+    "mock_services": false,
+    "catalog_token_configured": true
+  },
+  "dashboard": {
+    "periode": [
+      "2026-10-01",
+      "2026-10-31"
+    ],
+    "produits": 60,
+    "kpi": [
+      "1 583 979 DH",
+      "507 364,96 DH",
+      "32 %",
+      "4 883"
+    ],
+    "alertes": [
+      2,
+      4,
+      4
+    ]
+  },
+  "filtres": [
+    "batteries",
+    "P055",
+    12
+  ],
+  "services": {
+    "sales": "up",
+    "inventory": "up",
+    "catalog": "up",
+    "analysis": "up (1 worker)",
+    "analysis.underperforming": "up (1 worker)",
+    "analysis.replacements": "up (1 worker)"
+  },
+  "pending": 0,
+  "historique": {
+    "total": 2,
+    "journal": 2,
+    "événements": 2
+  },
+  "Ventes et marge": {
+    "status": "error",
+    "llm": "ollama",
+    "warnings": [],
+    "answer": "Le LLM est indisponible (ollama : ConnectError All connection attempts failed). Aucune analyse n'a été faite.",
+    "trace": [],
+    "pending_actions": []
+  },
+  "Produits à retirer": {
+    "status": "error",
+    "llm": "ollama",
+    "warnings": [],
+    "answer": "Le LLM est indisponible (ollama : ConnectError All connection attempts failed). Aucune analyse n'a été faite.",
+    "trace": [],
+    "pending_actions": []
+  },
+  "exceptions_js": [],
+  "requetes": [
+    [
+      "GET",
+      "config",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/actions/pending",
+      200
+    ],
+    [
+      "GET",
+      "catalog/catalog/categories",
+      200
+    ],
+    [
+      "GET",
+      "inventory/stocks/alerts?kind=all",
+      200
+    ],
+    [
+      "GET",
+      "inventory/stocks",
+      200
+    ],
+    [
+      "GET",
+      "catalog/decisions?limit=5",
+      200
+    ],
+    [
+      "GET",
+      "sales/sales/summary?period_months=1",
+      200
+    ],
+    [
+      "GET",
+      "sales/sales/monthly?months=12",
+      200
+    ],
+    [
+      "GET",
+      "sales/sales/summary?period_months=3",
+      200
+    ],
+    [
+      "GET",
+      "inventory/stocks?category=batteries",
+      200
+    ],
+    [
+      "GET",
+      "sales/sales/summary?period_months=3&category=batteries",
+      200
+    ],
+    [
+      "GET",
+      "sales/sales/monthly?months=12&category=batteries",
+      200
+    ],
+    [
+      "GET",
+      "sales/sales/monthly?months=12&category=batteries&product_id=P055",
+      200
+    ],
+    [
+      "GET",
+      "config",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/services/health",
+      200
+    ],
+    [
+      "GET",
+      "inventory/health",
+      200
+    ],
+    [
+      "GET",
+      "catalog/health",
+      200
+    ],
+    [
+      "GET",
+      "sales/health",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/actions/pending",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/actions/pending",
+      200
+    ],
+    [
+      "GET",
+      "config",
+      200
+    ],
+    [
+      "GET",
+      "catalog/decisions?limit=200",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "GET",
+      "config",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "GET",
+      "config",
+      200
+    ],
+    [
+      "GET",
+      "catalog/decisions/2",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "GET",
+      "config",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "POST",
+      "orchestrator/chat",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "POST",
+      "orchestrator/chat",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ],
+    [
+      "GET",
+      "orchestrator/health",
+      200
+    ]
+  ],
+  "echecs_transport": []
+}
