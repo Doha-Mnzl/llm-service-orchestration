@@ -23,14 +23,21 @@ from pydantic import BaseModel, ValidationError
 
 from orchestrator.config import settings
 from orchestrator.executor import ServiceUnavailable, execute
+from orchestrator.language import language_instruction
 from orchestrator.llm import LLMUnavailable, assistant_message, get_llm
 from orchestrator.tools import TOOLS
 
 SYSTEM_PROMPT = """Tu es l'assistant de gestion de stock et de catalogue d'un site e-commerce \
-d'accessoires informatiques. Tu réponds en français, de façon concise.
+d'accessoires informatiques. Tu réponds de façon concise.
+
+Langue : tu réponds en français, en anglais ou en arabe. L'orchestrateur indique la langue de \
+réponse dans le message système qui suit (« Answer language: … ») : respecte-la pour toute la \
+réponse (texte, en-têtes du tableau, motif (reason) de chaque record_decision). Ne traduis jamais \
+les identifiants (P003, S152) ni les noms de produits renvoyés par les outils.
 
 Règles :
 - Tu n'as PAS accès à la base de données. Toute donnée vient des outils fournis.
+- Recopie les identifiants exactement comme les outils les renvoient (P005, jamais P5).
 - N'invente aucun chiffre ni aucune justification absente des résultats des outils \
 (pas de « concurrence », « tendance du marché », etc.).
 - Si un outil renvoie une erreur, dis-le clairement et n'invente pas la donnée manquante.
@@ -115,6 +122,7 @@ async def run_chat(message: str) -> ChatResponse:
                             status="error", llm=llm_name)
 
     messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT},
+                            {"role": "system", "content": language_instruction(message)},
                             {"role": "user", "content": message}]
     calls_done = 0
 

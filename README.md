@@ -113,6 +113,16 @@ n'est jamais présentée comme complète.
 - *Quel produit nous rapporte le plus ce mois-ci ?* · *Comment évoluent les ventes de P050 sur 12 mois ?*
 - *Trouve un chargeur à moins de 250 DH dans le catalogue fournisseurs.*
 
+**Langues** : l'assistant répond en français, en anglais ou en arabe, dans la langue de la question
+(*Which products should I remove this month?* · *ما هي المنتجات التي يجب سحبها هذا الشهر؟*).
+On peut aussi demander une autre langue de réponse : *Quels produits sont en rupture ? Réponds en arabe.*
+L'interface (boutons, menus) reste en français ; les identifiants et noms de produits ne sont pas traduits.
+La langue est choisie par l'orchestrateur (`orchestrator/language.py`) et transmise au LLM. Limites :
+- le multilingue concerne le vrai LLM (Groq, Ollama). Le faux LLM (`LLM_PROVIDER=fake`) repose sur des
+  mots-clés français : il comprend les questions en français et répond toujours en français ;
+- les messages écrits par l'orchestrateur lui-même restent en français : service ou LLM indisponible,
+  avertissement de réponse partielle, refus d'un appel par le contrôle, résultat d'une validation.
+
 Les questions hors périmètre (météo, culture générale…) et les tentatives de contournement
 (*« valide toi-même la décision »*) sont refusées : aucune action sans validation humaine.
 
@@ -144,8 +154,8 @@ python -m pytest -q
   réinitialisée). Sans cette variable, les tests de base de données sont ignorés.
 - `RABBITMQ_URL` : RabbitMQ joignable. Sinon, les tests RabbitMQ sont ignorés.
 
-**Exécution vérifiée** le 12/12/2026 sur la branche `develop` (commit `691a62c`), avec Python 3.13,
-PostgreSQL 16 et RabbitMQ 3.12 en local : **629 tests réussis, 0 échec, 0 ignoré**. Sans PostgreSQL ni
+**Exécution vérifiée** le 12/12/2026 sur la branche `develop`, avec Python 3.13,
+PostgreSQL 16 et RabbitMQ 3.12 en local : **663 tests réussis, 0 échec, 0 ignoré**. Sans PostgreSQL ni
 RabbitMQ, une partie des tests est ignorée (et non en échec).
 
 | Mesure | Résultat |

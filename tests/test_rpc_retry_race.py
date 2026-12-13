@@ -66,3 +66,41 @@ def test_reprise_rapide_sans_attendre_le_delai(fake_rpc):
     t0 = time.perf_counter()
     asyncio.run(executor.execute(TOOLS["find_replacements"], {"product_ids": ["P001", "P003"]}))
     assert time.perf_counter() - t0 < 1.5  # pas d'attente jusqu'au délai de 2 s
+
+
+# Revue live du 12/12/2026 : une question en arabe a fait répéter un produit par le LLM
+# (product_ids = ["P050", "P003", "P003"]). Les deux demandes pour P003 partageaient le même
+# identifiant de corrélation, la seconde annulait la première et le CancelledError donnait une
+# erreur HTTP 500 à l'interface.
+
+def test_produit_repete_ne_provoque_pas_d_erreur(fake_rpc):
+    client, channel = fake_rpc
+    result, attempts = asyncio.run(executor.execute(TOOLS["find_replacements"],
+                                                    {"product_ids": ["P050", "P003", "P003"]}))
+    assert attempts == 1
+    assert [r["product_id"] for r in result["results"]] == ["P050", "P003"]
+    assert sum(p.startswith("P003") for p in channel.publishes) == 1  # une seule demande pour P003
+    assert client._futures == {}
+
+
+def test_arguments_valides_sans_doublon():
+    args = TOOLS["find_replacements"].args_model.model_validate({"product_ids": ["P050", "P003", "P003", "P050"]})
+    assert args.product_ids == ["P050", "P003"]
+
+
+def test_attente_remplacee_echoue_sans_cancelled_error(fake_rpc):
+    """Deux appels avec le même identifiant : l'ancien reçoit une erreur de connexion (reprenable),
+    jamais un CancelledError qui sortirait de l'orchestrateur en erreur 500."""
+    client, channel = fake_rpc
+
+    async def scenario():
+        first = asyncio.ensure_future(client.call("analysis.replacements", {"product_id": "P003"},
+                                                  timeout=2.0, correlation_id="same"))
+        await asyncio.sleep(0.05)
+        second = await client.call("analysis.replacements", {"product_id": "P003"},
+                                   timeout=2.0, correlation_id="same")
+        with pytest.raises(ConnectionError):
+            await first
+        return second
+
+    assert asyncio.run(scenario())["candidates"][0]["supplier_product_id"] == "S1"

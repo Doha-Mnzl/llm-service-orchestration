@@ -8,15 +8,38 @@ par un modèle pydantic avant tout appel : le LLM ne touche jamais la base.
 - requires_validation=True : l'action n'est exécutée qu'après validation humaine.
 """
 
+import re
 from dataclasses import dataclass
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 
 class _Args(BaseModel):
     # Refuse tout argument inconnu inventé par le LLM.
     model_config = ConfigDict(extra="forbid")
+
+
+def _short_id(prefix: str):
+    """Complète une forme courte évidente écrite par le LLM : « P5 » → « P005 », « p03 » → « P003 ».
+
+    Seuls un ou deux chiffres sont complétés (les identifiants ont au moins 3 chiffres) ; le
+    format strict (pattern) est ensuite vérifié comme avant : « X12 » ou « P5a » restent refusés.
+    """
+    def normalize(value: Any) -> Any:
+        if isinstance(value, str):
+            m = re.fullmatch(rf"\s*{prefix}\s*(\d{{1,2}})\s*", value, flags=re.IGNORECASE)
+            if m:
+                return f"{prefix}{m.group(1).zfill(3)}"
+            m = re.fullmatch(rf"\s*{prefix}(\d{{3,5}})\s*", value, flags=re.IGNORECASE)
+            if m:
+                return f"{prefix}{m.group(1)}"
+        return value
+    return BeforeValidator(normalize)
+
+
+ProductId = Annotated[str, _short_id("P"), Field(pattern=r"^P\d{3,5}$", description="ex. P005")]
+SupplierId = Annotated[str, _short_id("S"), Field(pattern=r"^S\d{3,5}$", description="ex. S152")]
 
 
 # ---------- Arguments de chaque outil ----------
@@ -27,12 +50,12 @@ class SalesSummaryArgs(_Args):
 
 
 class SalesTrendArgs(_Args):
-    product_id: str = Field(..., pattern=r"^P\d{3,5}$", description="Identifiant produit, ex. P012")
+    product_id: ProductId = Field(..., description="Identifiant produit, ex. P012")
     months: int = Field(6, ge=1, le=24)
 
 
 class StockLevelsArgs(_Args):
-    product_ids: Optional[list[str]] = Field(None, max_length=50)
+    product_ids: Optional[list[ProductId]] = Field(None, max_length=50)
     category: Optional[str] = Field(None, max_length=50)
 
 
@@ -46,9 +69,8 @@ class UnderperformingArgs(_Args):
 
 
 class ReplacementsArgs(_Args):
-    product_id: Optional[str] = Field(None, pattern=r"^P\d{3,5}$",
-                                      description="Un seul produit, ex. P005")
-    product_ids: Optional[list[Annotated[str, Field(pattern=r"^P\d{3,5}$")]]] = Field(
+    product_id: Optional[ProductId] = Field(None, description="Un seul produit, ex. P005")
+    product_ids: Optional[list[ProductId]] = Field(
         None, min_length=1, max_length=10,
         description="Plusieurs produits en un seul appel (préférer cette forme dès qu'il y a 2 produits ou plus)")
     max_results: int = Field(3, ge=1, le=10)
@@ -57,6 +79,10 @@ class ReplacementsArgs(_Args):
     def _un_seul_choix(self):
         if (self.product_id is None) == (self.product_ids is None):
             raise ValueError("indiquer soit product_id, soit product_ids")
+        if self.product_ids is not None:
+            # Un produit répété (le LLM le fait parfois) donnerait deux demandes RPC avec le même
+            # identifiant de corrélation : on ne garde que la première occurrence, dans l'ordre.
+            self.product_ids = list(dict.fromkeys(self.product_ids))
         return self
 
 
@@ -67,9 +93,9 @@ class CatalogSearchArgs(_Args):
 
 
 class RecordDecisionArgs(_Args):
-    product_id: str = Field(..., pattern=r"^P\d{3,5}$")
+    product_id: ProductId
     action: Literal["remove", "replace", "keep"]
-    replacement_id: Optional[str] = Field(None, pattern=r"^S\d{3,5}$")
+    replacement_id: Optional[SupplierId] = None
     reason: str = Field(..., min_length=3, max_length=300)
 
 
@@ -112,6 +138,18 @@ TOOLS: dict[str, Tool] = {
 }
 
 
+def _without_patterns(schema: Any) -> Any:
+    """Schéma envoyé au LLM sans les « pattern » : Groq refuse sinon tout appel mal formaté
+    (« P5 » au lieu de « P005 ») avant même que l'orchestrateur ne le voie, et le LLM répète
+    souvent la même erreur à chaque nouvel essai. C'est l'orchestrateur qui contrôle le format
+    (modèles pydantic ci-dessus), corrige les formes courtes évidentes et refuse le reste."""
+    if isinstance(schema, dict):
+        return {k: _without_patterns(v) for k, v in schema.items() if k != "pattern"}
+    if isinstance(schema, list):
+        return [_without_patterns(v) for v in schema]
+    return schema
+
+
 def to_openai_schema() -> list[dict]:
     """Format « tools » attendu par Groq et Ollama (API compatible OpenAI)."""
     return [
@@ -120,7 +158,7 @@ def to_openai_schema() -> list[dict]:
             "function": {
                 "name": t.name,
                 "description": t.description,
-                "parameters": t.args_model.model_json_schema(),
+                "parameters": _without_patterns(t.args_model.model_json_schema()),
             },
         }
         for t in TOOLS.values()
