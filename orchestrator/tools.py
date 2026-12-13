@@ -116,7 +116,8 @@ class Tool:
 TOOLS: dict[str, Tool] = {
     t.name: t
     for t in [
-        Tool("get_sales_summary", "Ventes, chiffre d'affaires et marge par produit sur une période.",
+        Tool("get_sales_summary", "Ventes, chiffre d'affaires et marge par produit sur une période, "
+             "avec les totaux exacts (champ totals) et l'évolution par rapport à la période précédente.",
              "sales", "GET", "/sales/summary", SalesSummaryArgs, critical=True),
         Tool("get_sales_trend", "Évolution mensuelle des ventes d'un produit.",
              "sales", "GET", "/sales/trend/{product_id}", SalesTrendArgs, critical=True),
