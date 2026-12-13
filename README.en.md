@@ -28,7 +28,7 @@ flowchart LR
     F -->|REST| O[Orchestrator<br/>FastAPI :8000]
     O <-->|OpenAI API| L[LLM<br/>Groq / Ollama / fake]
     O -->|REST| SV
-    O -->|RPC| Q[(RabbitMQ)]
+    O -->|request / reply| Q[(RabbitMQ)]
     Q --> W[Analysis workers<br/>×1, ×2 or ×3]
     W -->|REST| SV
     subgraph SV [Business services]
@@ -137,7 +137,7 @@ yourself"*) are refused: no action without human approval.
 | A worker crashes mid-task | RabbitMQ gives the task to another worker |
 | RabbitMQ restarts | Workers and orchestrator reconnect automatically |
 | LLM unavailable or Groq rate limit (429) | Retries with waiting, then a clear error message |
-| Replayed RPC request | Same `correlation_id`: the worker returns the result already computed, no duplicate |
+| Replayed analysis task | Same `correlation_id`: the worker returns the result already computed, no duplicate |
 
 ## Tests and results
 
@@ -163,7 +163,7 @@ RabbitMQ, some tests are skipped (not failed).
 | Measure | Result |
 |---|---|
 | LLM tool choice, 30 questions | Groq **25/30 (83 %)**, fake LLM 12/30 (40 %) — [details](tests/evaluation/results/summary.md) |
-| Load (analysis RPC) | **216/216 requests succeeded** per campaign, i.e. 72 per configuration (1, 2 and 3 workers); throughput 8.2 → 15.5 → 21.9 req/s and p95 569 → 272 → 250 ms |
+| Load (analysis tasks over RabbitMQ) | **216/216 requests succeeded** per campaign, i.e. 72 per configuration (1, 2 and 3 workers); throughput 8.2 → 15.5 → 21.9 req/s and p95 569 → 272 → 250 ms |
 | Docker failure scenarios | All passed — [report](docs/phase-3-fiabilite-docker.md) |
 | Full removal question with Groq | About 3 to 4 s (4 LLM calls) |
 

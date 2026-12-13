@@ -1,6 +1,6 @@
-"""Client RPC RabbitMQ pour le service d'analyse (Partie 1, worker en 2 instances ou plus).
+"""Client RabbitMQ pour le service d'analyse (Partie 1, worker en 2 instances ou plus).
 
-Modèle RPC classique :
+Modèle requête/réponse par messagerie asynchrone (et non un RPC classique de type RMI ou CORBA) :
 - l'orchestrateur publie la tâche dans une file durable (`analysis.underperforming`,
   `analysis.replacements`), avec `reply_to` (sa file de réponse exclusive) et un `correlation_id` unique ;
 - un worker libre la prend (prefetch 1, ack après traitement), puis répond dans `reply_to` ;
@@ -8,8 +8,11 @@ Modèle RPC classique :
 
 Si aucun worker ne répond à temps, l'appel lève TimeoutError : l'exécuteur fait ses reprises,
 puis l'agent arrête l'analyse avec un message clair (service critique, rien n'est inventé).
-Une tâche porte une durée de vie (`expiration`) égale au délai : si l'orchestrateur a abandonné,
-RabbitMQ la supprime au lieu de la faire traiter pour rien.
+Une tâche porte une durée de vie (`expiration`) égale au délai : si elle attend encore dans la file
+quand ce délai est écoulé, RabbitMQ la supprime au lieu de la faire traiter pour rien. L'expiration
+ne concerne que les tâches en attente : une tâche déjà prise par un worker n'est pas interrompue. Sa
+réponse tardive est ignorée si la demande a été abandonnée ; si une reprise attend encore (même
+`correlation_id`), elle sert de réponse à cette reprise, avec le même résultat grâce à l'idempotence.
 """
 
 import asyncio
