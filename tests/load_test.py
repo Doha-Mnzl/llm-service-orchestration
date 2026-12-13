@@ -127,7 +127,7 @@ class LoadTestClient:
                     content_type="application/json",
                     correlation_id=correlation_id,
                     reply_to=self.reply_queue.name,
-                    expiration=str(timeout * 1000),
+                    expiration=timeout,
                 ),
                 routing_key=QUEUE,
             )
