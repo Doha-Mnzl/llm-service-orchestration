@@ -81,8 +81,11 @@ class AnalysisRpcClient:
 
         correlation_id = correlation_id or uuid.uuid4().hex
         previous = self._futures.get(correlation_id)
-        if previous is not None:  # reprise alors que l'essai précédent attend encore : on l'abandonne
-            previous.cancel()
+        if previous is not None and not previous.done():
+            # Reprise alors que l'essai précédent attend encore : on l'abandonne avec une erreur de
+            # connexion (reprenable), jamais par cancel() : un CancelledError remonterait jusqu'à
+            # FastAPI et donnerait une erreur 500 au lieu d'une réponse claire.
+            previous.set_exception(ConnectionError("demande RPC remplacée par une reprise"))
         future = asyncio.get_running_loop().create_future()
         self._futures[correlation_id] = future
         try:
