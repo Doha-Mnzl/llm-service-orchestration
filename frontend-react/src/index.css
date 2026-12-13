@@ -1,0 +1,83 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@custom-variant dark (&:where(.dark, .dark *));
+:root {
+  color-scheme: dark;
+  --bg:#090B0E; --surface:#13171C; --surface-2:#1c222a; --border:#30363e;
+  --text:#F4F5F7; --muted:#abb2bf; --accent:#A5B4FC; --accent-text:#c3cdff; --accent-soft:#222838; --positive:#34D399;
+  --warn:#e7ba72; --danger:#f69a99; --sidebar:#0e1116;
+  font-family:'Geist Variable',system-ui,sans-serif;
+  --mono:'Geist Mono Variable',ui-monospace,monospace;
+}
+:root[data-theme="light"] {
+  color-scheme: light; --bg:#F4F5F7; --surface:#fff; --surface-2:#edf1ef; --border:#d6dbdf;
+  --text:#17211e; --muted:#50605a; --accent:#4657a0; --accent-text:#35468d; --accent-soft:#e5e9f6; --positive:#087451;
+  --warn:#845006; --danger:#a33237; --sidebar:#fafcfb;
+}
+@theme inline {
+  --font-sans:'Geist Variable',system-ui,sans-serif; --font-mono:var(--mono);
+  --color-background:var(--bg); --color-foreground:var(--text); --color-input:var(--border);
+  --color-ring:var(--accent); --color-primary:var(--accent); --color-primary-foreground:var(--bg);
+  --color-muted-foreground:var(--muted); --color-accent:var(--accent-soft); --color-accent-foreground:var(--accent-text);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text)}
+button,a,input,select,textarea{font:inherit}
+button,a,select{touch-action:manipulation}
+button:not(:disabled),select{cursor:pointer}
+button:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:2px solid var(--accent-text);outline-offset:3px}
+.workspace{--rail:216px;min-height:100dvh}
+.workspace.compact{--rail:72px}
+.app-sidebar{width:var(--rail);background:var(--sidebar);border-right:1px solid var(--border);position:fixed;inset:0 auto 0 0;z-index:15;display:flex;flex-direction:column;padding:0 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:0 9px;height:72px;font-weight:660;font-size:21px;letter-spacing:-1.2px;color:var(--text);text-decoration:none}
+.app-sidebar nav{margin-top:23px;display:grid;gap:6px}
+.app-sidebar nav a,.sidebar-bottom button{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid transparent;color:var(--muted);font-size:14px;line-height:18px;text-decoration:none;border-radius:8px;white-space:nowrap}
+.app-sidebar nav a[aria-current]{background:var(--accent-soft);color:var(--accent-text);border-color:color-mix(in srgb,var(--accent) 18%,transparent);font-weight:560}
+.app-sidebar nav a:hover,.sidebar-bottom button:hover{background:var(--surface-2);color:var(--text)}
+.sidebar-bottom{margin-top:auto;padding:12px 0;border-top:1px solid var(--border)}
+.sidebar-bottom button{width:100%;background:transparent;text-align:left;font-size:13px}.sidebar-bottom svg,.icon-btn svg{width:17px;height:17px}
+.compact .app-sidebar span{display:none}
+.app-body{margin-left:var(--rail);min-width:0}
+.app-top{height:60px;display:flex;align-items:center;gap:12px;padding:0 clamp(18px,4vw,60px);border-bottom:1px solid var(--border);color:var(--muted);font-size:12px}
+.app-top strong{color:var(--text);font-weight:500}
+.skip{position:fixed;top:-8rem;left:1rem;background:var(--surface);z-index:40;padding:12px}.skip:focus{top:1rem}
+.page-wrap{max-width:1540px;margin:auto;padding:clamp(20px,3.5vw,48px)}
+.page-head{display:flex;gap:14px;align-items:center;justify-content:space-between;margin-bottom:24px}
+h1,h2,h3,p{margin:0}.page-head h1{font-size:clamp(30px,3.4vw,48px);font-weight:580;letter-spacing:-.04em;line-height:1.12}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:10px}
+.btn,.icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);padding:9px 13px;font-size:13px;font-weight:520}
+.btn:hover,.icon-btn:hover{background:var(--surface-2)}.btn-primary{background:var(--accent);color:var(--bg)}.btn-primary:hover{background:var(--accent-text)}[data-theme=light] .btn-primary{color:white}
+.muted,.loading{color:var(--muted)}.loading{padding:3rem}
+.field{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:8px 10px}
+.notice{border:1px solid var(--border);border-left:3px solid var(--warn);border-radius:8px;background:var(--surface);padding:12px 15px}
+.eyebrow{font-size:12px;font-weight:550;color:var(--muted)}
+.mobile-toggle,.mobile-close,.nav-shade{display:none}
+@media(max-width:800px){
+.workspace,.workspace.compact{--rail:0px}.app-sidebar{display:none;width:220px}.menu-open .app-sidebar{display:flex}.compact .app-sidebar span{display:inline}
+.app-top{height:52px}.mobile-toggle,.mobile-close{display:inline-flex}.mobile-close{position:absolute;top:18px;right:6px}.collapse-control{display:none!important}
+.nav-shade{display:block;position:fixed;inset:0;background:#0007;z-index:14;width:100%}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+#contenu{max-width:1580px;margin:0 auto;padding:clamp(18px,3.6vw,54px)}
+.page-head p{font-size:14px;margin-top:8px}.decisions-view{--muted-foreground:var(--muted);--foreground:var(--text);--primary:var(--accent-text)}
+.decision-list button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-text)}
+@media(max-width:650px){#contenu{padding:18px 12px}.page-head{align-items:flex-start;margin-bottom:14px}.page-head .btn{flex-shrink:0}.monitor-summary strong{font-size:13px}}
+
+.brand { height: 80px; gap: 11px; }
+.brand span { line-height: 1.1; }
+.brand small { display: block; margin-top: 4px; font-size: 11px; font-weight: 460; letter-spacing: .035em; color: var(--muted); }
+.app-sidebar nav { padding-top: 15px; border-top: 1px solid var(--border); margin-top: 0; }
+.app-sidebar nav a { border-radius: 6px; }
+.app-sidebar nav a[aria-current] { box-shadow: inset 2px 0 var(--accent); }
+.app-top { background: var(--sidebar); height: 52px; }
+.page-head { align-items: center; margin-bottom: 12px; }
+.page-head p { line-height: 1.5; }
+#contenu { max-width: 1580px; }
+.notice { font-size: .9rem; line-height: 1.55; }
+button, a, select { -webkit-tap-highlight-color: transparent; }
+@media (max-width: 650px) {
+  #contenu { padding: 24px 16px; }
+  .page-head { align-items: flex-start; }
+  .page-head .btn { padding: 8px; font-size: 12px; }
+}

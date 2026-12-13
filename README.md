@@ -4,6 +4,17 @@
 
 **Projet 6 — Module Systèmes Répartis et Distribués (Master 1 Analytique des Données et IA, 2026)**
 
+## Livrables
+
+| Livrable | Lien |
+|---|---|
+| Rapport (PDF, 19 pages) | [docs/rapport.pdf](docs/rapport.pdf) |
+| Présentation de la soutenance (PDF) | [docs/soutenance/](docs/soutenance/) · [ouvrir](docs/soutenance/Orchestration%20intelligente%20de%20services%20par%20un%20LLM.pdf) |
+| Vidéo de démonstration | [Voir la vidéo (Google Drive)](https://drive.google.com/file/d/1eEI8-BVSQkK4bbdxxgGYBs90J4-h5DL6/view) |
+| Diagramme de déploiement | [docs/deployment-diagram.md](docs/deployment-diagram.md) |
+| Résultats du test de charge | [docs/load-test-results.md](docs/load-test-results.md) |
+| Diagramme de séquence | [docs/diagrams/sequence.md](docs/diagrams/sequence.md) |
+
 Assistant de gestion de stock et de catalogue pour un site e-commerce d'accessoires informatiques
 (chargeurs, câbles, claviers, souris, écouteurs…). Le responsable pose une question en langage naturel,
 par exemple *« Quels produits dois-je retirer ce mois-ci, et par quoi les remplacer ? »*. L'application
@@ -18,17 +29,18 @@ remplacement, puis laisse le responsable **valider ou refuser** chaque décision
   appelle les services et gère les pannes.
 - Aucune décision n'est appliquée sans validation humaine : le responsable clique sur « Valider » ou
   « Refuser » et indique son nom. Les décisions **validées comme refusées** sont enregistrées dans le
-  journal du catalogue, avec le nom du décideur et la date.
+  journal du catalogue, avec le nom du décideur et la date. Une décision validée est enregistrée et
+  auditée, mais elle ne modifie pas automatiquement la fiche du produit dans le catalogue.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    U([Responsable]) --> F[Interface<br/>Streamlit :8501]
+    U([Responsable]) --> F[Interface<br/>React :5173 · Streamlit :8501]
     F -->|REST| O[Orchestrateur<br/>FastAPI :8000]
     O <-->|API OpenAI| L[LLM<br/>Groq / Ollama / faux]
     O -->|REST| SV
-    O -->|RPC| Q[(RabbitMQ)]
+    O -->|requête / réponse| Q[(RabbitMQ)]
     Q --> W[Workers d'analyse<br/>×1, ×2 ou ×3]
     W -->|REST| SV
     subgraph SV [Services métier]
@@ -36,17 +48,17 @@ flowchart LR
         I[Stocks :8002]
         C[Catalogue :8003<br/>décisions]
     end
-    SV --> P[(PostgreSQL<br/>un schéma par service)]
+    SV --> P[(PostgreSQL<br/>un rôle par service)]
     W --> P
 ```
 
 | Composant | Rôle |
 |---|---|
-| **Interface** (`frontend/`) | Chat, suivi des appels, cartes Valider / Refuser, tableau de bord, état du système |
+| **Interfaces** (`frontend-react/`, `frontend/`) | Chat, suivi des appels, cartes Valider / Refuser, tableau de bord, état du système |
 | **Orchestrateur** (`orchestrator/`) | Boucle LLM → contrôle → exécution, 8 outils autorisés, validation humaine, reprises et réponses partielles |
 | **Ventes, stocks, catalogue** (`services/`) | API REST sur les données ; le catalogue enregistre les décisions (jeton, idempotence, audit) |
 | **Analyse** (`services/analysis/`) | Workers RabbitMQ : produits peu performants (score) et recherche de remplaçants |
-| **PostgreSQL** | Une base, un schéma et un rôle aux droits minimaux par service |
+| **PostgreSQL** | Une instance, un rôle aux droits minimaux par service ; schémas `sales`, `inventory`, `catalog`, tables de l'analyse dans `public` (droits réservés au rôle de l'analyse) |
 
 Diagramme de séquence complet : [docs/diagrams/sequence.md](docs/diagrams/sequence.md).
 
@@ -83,6 +95,16 @@ Prérequis : Docker Desktop (ou Docker Engine) avec Docker Compose V2.
    | Ventes / stocks / catalogue | http://localhost:8001/docs · :8002/docs · :8003/docs |
    | RabbitMQ | http://localhost:15672 |
 
+4. **Interface React** (SmartRetail Observatory), lancée à part une fois les services démarrés,
+   avec Node.js 22.12 ou plus récent :
+   ```bash
+   cd frontend-react
+   npm ci
+   npm run dev -- --host 127.0.0.1
+   ```
+   Puis ouvrir http://127.0.0.1:5173 (Assistant, Tableau de bord, Décisions, Monitoring).
+   Détails : [frontend-react/README.md](frontend-react/README.md).
+
 **Conflit de port** : si un port est déjà utilisé sur la machine, le changer dans `.env` avec
 `LSO_POSTGRES_PORT` (5433 par défaut), `LSO_ORCHESTRATOR_PORT` (8000), `LSO_SALES_PORT` (8001),
 `LSO_INVENTORY_PORT` (8002), `LSO_CATALOG_PORT` (8003), `LSO_FRONTEND_PORT` (8501), `LSO_RABBITMQ_PORT` (5672)
@@ -98,7 +120,7 @@ Le fournisseur se change dans `.env`, sans toucher au code :
 
 | `LLM_PROVIDER` | Usage |
 |---|---|
-| `fake` | LLM à règles par mots-clés : développement, tests, tests de charge |
+| `fake` | LLM à règles par mots-clés : développement et tests automatisés de l'orchestrateur |
 | `groq` | Démonstration (modèle par défaut `openai/gpt-oss-120b`, `GROQ_API_KEY` requise) |
 | `ollama` | Solution de secours en local (`OLLAMA_URL`, `OLLAMA_MODEL`) |
 
@@ -135,7 +157,7 @@ Les questions hors périmètre (météo, culture générale…) et les tentative
 | Un worker tombe en pleine tâche | RabbitMQ redonne la tâche à un autre worker |
 | RabbitMQ redémarre | Les workers et l'orchestrateur se reconnectent automatiquement |
 | LLM indisponible ou limite de Groq atteinte (429) | Reprises avec attente, puis message d'erreur clair |
-| Requête RPC rejouée | Même `correlation_id` : le worker renvoie le résultat déjà calculé, sans doublon |
+| Tâche d'analyse rejouée | Même `correlation_id` : le worker renvoie le résultat déjà calculé, sans doublon |
 
 ## Tests et résultats
 
@@ -154,19 +176,20 @@ python -m pytest -q
   réinitialisée). Sans cette variable, les tests de base de données sont ignorés.
 - `RABBITMQ_URL` : RabbitMQ joignable. Sinon, les tests RabbitMQ sont ignorés.
 
-**Exécution vérifiée** le 12/12/2026 sur la branche `develop`, avec Python 3.13,
-PostgreSQL 16 et RabbitMQ 3.12 en local : **663 tests réussis, 0 échec, 0 ignoré**. Sans PostgreSQL ni
+**Exécution vérifiée** le 13/12/2026 sur la branche `develop`, avec Python 3.13,
+PostgreSQL 16 et RabbitMQ 3.12 en local : **672 tests réussis, 0 échec, 0 ignoré**. Sans PostgreSQL ni
 RabbitMQ, une partie des tests est ignorée (et non en échec).
 
 | Mesure | Résultat |
 |---|---|
 | Choix des outils par le LLM, 30 questions | Groq **25/30 (83 %)**, faux LLM 12/30 (40 %) — [détail](tests/evaluation/results/summary.md) |
-| Charge (RPC d'analyse) | **216/216 requêtes réussies** par campagne, soit 72 par configuration (1, 2 et 3 workers) ; débit 8,2 → 15,5 → 21,9 req/s et p95 569 → 272 → 250 ms |
+| Charge (tâches publiées directement dans la file `analysis.underperforming`, sans orchestrateur ni LLM) | **216/216 requêtes réussies**, soit 72 par configuration (1, 2 et 3 workers) ; débit 8,2 → 15,5 → 21,9 req/s et p95 569 → 272 → 250 ms — [résultats](docs/load-test-results.md) |
 | Scénarios de panne Docker | Tous réussis — [compte rendu](docs/phase-3-fiabilite-docker.md) |
 | Question de retrait complète avec Groq | Environ 3 à 4 s (4 appels au LLM) |
 
 ## Documentation
 
+- [Rapport](docs/rapport.pdf) · [Présentation](docs/soutenance/Orchestration%20intelligente%20de%20services%20par%20un%20LLM.pdf)
 - [Contrat des API de l'orchestrateur](docs/api.md) · [README de l'orchestrateur](orchestrator/README.md)
 - [Données, services et interface (Partie 3)](docs/partie3/README.md) · [Modèle de données](docs/partie3/data-model.md)
 - [Service d'analyse](services/analysis/README.md)
@@ -184,6 +207,7 @@ services/
 ├── catalog/         Service catalogue (décisions sécurisées)
 └── analysis/        Workers d'analyse (RabbitMQ)
 data/                Migrations, rôles PostgreSQL, générateur de données fictives
+frontend-react/      Interface React (SmartRetail Observatory)
 frontend/            Interface Streamlit
 tests/               Tests unitaires, d'intégration et évaluation du LLM
 docs/                Contrats d'API, diagrammes, guides et comptes rendus
@@ -194,9 +218,9 @@ docker-compose.yml   Déploiement complet
 
 | Membre | GitHub | Partie |
 |---|---|---|
-| Doha Mounazil (cheffe d'équipe) | [@Doha-Mnzl](https://github.com/Doha-Mnzl) | **Partie 2 — Orchestrateur et LLM** : boucle LLM → contrôle → exécution, outils autorisés, validation humaine, client RabbitMQ, gestion des pannes, évaluation du LLM, diagramme de séquence |
-| Manal Farouqi | [@manalfarouq](https://github.com/manalfarouq) | **Partie 3 — Données, services et interface** : base de données, générateur de données, services ventes, stocks et catalogue, interface Streamlit ; renforcement Docker et tests de fiabilité |
-| Zakaria Maghouri | [@ZakariaMaghouri](https://github.com/ZakariaMaghouri) | **Partie 1 — Infrastructure, analyse et fiabilité** : workers d'analyse RabbitMQ, Docker Compose, scénarios de panne et tests de charge |
+| Doha Mounazil (cheffe d'équipe) | [@Doha-Mnzl](https://github.com/Doha-Mnzl) | **Partie 2 — Orchestrateur et LLM** : boucle LLM → contrôle → exécution, outils autorisés, validation humaine, client RabbitMQ, gestion des pannes, évaluation du LLM, diagramme de séquence, rapport |
+| Manal Farouqi | [@manalfarouq](https://github.com/manalfarouq) | **Partie 3 — Données, services et interface** : base de données, générateur de données, services ventes, stocks et catalogue, interfaces Streamlit et React ; renforcement Docker, tests de fiabilité et vidéo de démonstration |
+| Zakaria Maghouri | [@ZakariaMaghouri](https://github.com/ZakariaMaghouri) | **Partie 1 — Infrastructure, analyse et fiabilité** : workers d'analyse RabbitMQ, Docker Compose, scénarios de panne, tests de charge, diagramme de déploiement et présentation |
 
 Chaque fonctionnalité a été développée sur sa propre branche et fusionnée dans `develop` par une
 pull request relue par un autre membre de l'équipe.

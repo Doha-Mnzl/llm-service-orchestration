@@ -46,7 +46,11 @@ def get_sales_summary(period_months: int = 1, category: str | None = None) -> di
         p = _product(pid)
         if category and p["category"] != category:
             continue
+        # Même contrat que le vrai service pour ce qui se déduit des données factices : la marge brute
+        # (CA × taux). Le CA de la période précédente n'existe pas ici : il est absent, et les totaux
+        # de l'orchestrateur le signalent comme manquant au lieu de compter 0.
         items.append({**p, "units_sold": units * period_months, "revenue": revenue * period_months,
+                      "gross_margin": round(revenue * period_months * margin, 2),
                       "margin_rate": margin, "trend_6m": trend})
     return {"period_months": period_months, "items": items}
 
