@@ -109,30 +109,38 @@ def add_totals(tool: Tool, result: dict) -> dict:
     """Ajoute les totaux exacts à la synthèse des ventes.
 
     Le service renvoie une ligne par produit (jusqu'à 60) et aucun total. Laissé au LLM, le calcul
-    était faux (revue live du 12/12/2026 : 2 236 236 au lieu de 1 583 979 MAD). L'orchestrateur
+    était faux (revue live du 13/12/2026 : 2 236 236 au lieu de 1 583 979 MAD). L'orchestrateur
     calcule donc les sommes lui-même ; le LLM n'a plus qu'à les recopier et à les expliquer.
+
+    Une valeur absente ou nulle n'est jamais comptée comme 0 : si un produit n'a pas le champ, le
+    total correspondant vaut None et le champ est listé dans `missing_fields` (cas des faux
+    services, qui n'ont pas de CA pour la période précédente).
     """
     if tool.name != "get_sales_summary" or not isinstance(result, dict):
         return result
     items = result.get("items")
     if not isinstance(items, list):
         return result
+    rows = [item for item in items if isinstance(item, dict)]
+    fields = ("units_sold", "revenue", "gross_margin", "previous_revenue")
+    missing = [f for f in fields if any(row.get(f) is None for row in rows)]
 
-    def total(field: str) -> float:
-        return sum(float(item.get(field) or 0) for item in items if isinstance(item, dict))
+    def total(field: str) -> float | None:
+        if field in missing:
+            return None
+        return round(sum(float(row[field]) for row in rows), 2)
 
-    revenue = round(total("revenue"), 2)
-    margin = round(total("gross_margin"), 2)
-    previous = round(total("previous_revenue"), 2)
+    units, revenue, margin, previous = (total(f) for f in fields)
     return {**result, "totals": {
-        "products": len(items),
-        "units_sold": int(total("units_sold")),
+        "products": len(rows),
+        "units_sold": int(units) if units is not None else None,
         "revenue": revenue,
         "gross_margin": margin,
-        "margin_rate": round(margin / revenue, 4) if revenue else None,
+        "margin_rate": round(margin / revenue, 4) if revenue and margin is not None else None,
         "previous_revenue": previous,
-        "revenue_change": round(revenue / previous - 1, 4) if previous else None,
+        "revenue_change": round(revenue / previous - 1, 4) if previous and revenue is not None else None,
         "currency": result.get("currency"),
+        "missing_fields": missing,
     }}
 
 
