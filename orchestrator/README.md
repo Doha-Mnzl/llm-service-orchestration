@@ -84,7 +84,10 @@ l'orchestrateur publie une tâche, un worker libre la prend, et la réponse revi
 
 - chaque tâche porte `reply_to` (file de réponse de l'orchestrateur) et un `correlation_id` unique,
   réutilisé à chaque reprise : le worker reconnaît une tâche déjà traitée (idempotence) ;
-- elle expire après `ANALYSIS_TIMEOUT` : une tâche abandonnée n'est pas traitée plus tard ;
+- elle expire après `ANALYSIS_TIMEOUT` : une tâche encore en file d'attente à ce moment est supprimée
+  par RabbitMQ et ne sera pas traitée plus tard. L'expiration n'interrompt pas une tâche déjà prise par
+  un worker : sa réponse tardive est ignorée si la demande a été abandonnée, ou sert de réponse à la
+  reprise en cours (même `correlation_id`, même résultat grâce à l'idempotence) ;
 - pas de réponse à temps : 2 reprises, puis arrêt de l'analyse avec un message clair ;
 - réponse d'erreur du worker (`{"status": "error", "message": …}`) ou hors contrat (pas de `items` /
   `candidates`) : arrêt immédiat, sans reprise ;
