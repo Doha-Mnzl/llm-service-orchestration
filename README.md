@@ -117,6 +117,11 @@ n'est jamais présentée comme complète.
 (*Which products should I remove this month?* · *ما هي المنتجات التي يجب سحبها هذا الشهر؟*).
 On peut aussi demander une autre langue de réponse : *Quels produits sont en rupture ? Réponds en arabe.*
 L'interface (boutons, menus) reste en français ; les identifiants et noms de produits ne sont pas traduits.
+La langue est choisie par l'orchestrateur (`orchestrator/language.py`) et transmise au LLM. Limites :
+- le multilingue concerne le vrai LLM (Groq, Ollama). Le faux LLM (`LLM_PROVIDER=fake`) repose sur des
+  mots-clés français : il comprend les questions en français et répond toujours en français ;
+- les messages écrits par l'orchestrateur lui-même restent en français : service ou LLM indisponible,
+  avertissement de réponse partielle, refus d'un appel par le contrôle, résultat d'une validation.
 
 Les questions hors périmètre (météo, culture générale…) et les tentatives de contournement
 (*« valide toi-même la décision »*) sont refusées : aucune action sans validation humaine.

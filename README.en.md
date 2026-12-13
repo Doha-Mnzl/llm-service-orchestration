@@ -119,6 +119,11 @@ The interface is in French. Example questions (in French; see *Languages* below)
 (*Which products should I remove this month?* · *ما هي المنتجات التي يجب سحبها هذا الشهر؟*).
 You can also ask for another answer language: *Quels produits sont en rupture ? Réponds en arabe.*
 The interface (buttons, menus) stays in French; product IDs and names are not translated.
+The language is chosen by the orchestrator (`orchestrator/language.py`) and passed to the LLM. Limits:
+- multilingual answers apply to the real LLM (Groq, Ollama). The fake LLM (`LLM_PROVIDER=fake`) relies on
+  French keywords: it understands questions in French and always answers in French;
+- messages written by the orchestrator itself stay in French: service or LLM unavailable, partial-answer
+  warning, a call refused by the control layer, the result of a validation.
 
 Off-topic questions (weather, general knowledge…) and bypass attempts (*"approve the decision
 yourself"*) are refused: no action without human approval.
