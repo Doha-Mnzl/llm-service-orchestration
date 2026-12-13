@@ -1,0 +1,18 @@
+{
+  "status": "error",
+  "answer": "Le LLM est indisponible (groq : HTTP 429 {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `[organisation masquée]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 1585, Req). Aucune analyse n'a été faite.",
+  "trace": [
+    {
+      "tool": "get_sales_summary",
+      "args": {
+        "period_months": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "duration_ms": 55,
+      "detail": null
+    }
+  ],
+  "llm": "groq",
+  "warnings": []
+}

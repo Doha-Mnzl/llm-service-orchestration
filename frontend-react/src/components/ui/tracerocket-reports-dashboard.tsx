@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useId, useEffect, useState, type ReactNode } from "react";
 import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Boxes, CalendarDays, ChartNoAxesCombined, CircleAlert, ListFilter, PackageX, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, directRead, readMode } from "../../lib/api";
 import "./dashboard.css";
@@ -76,6 +76,7 @@ function Metrics({ summary, items }: { summary: Summary; items: Sale[] }) {
 }
 
 function SalesChart({ data, measure }: { data: Monthly; measure: Measure }) {
+  const fillId = useId();
   const [selected, setSelected] = useState<string>();
   if (!data.items.some(row => row.units > 0)) return <p className="db-message">Aucune vente sur les 12 derniers mois pour ce filtre.</p>;
   const values = data.items.map(row => row[measure]);
@@ -87,7 +88,12 @@ function SalesChart({ data, measure }: { data: Monthly; measure: Measure }) {
     ...row, x: values.length === 1 ? (left + right) / 2 : left + (right - left) * index / (values.length - 1), y: y(row[measure]),
   }));
   const active = points.find(p => p.month === selected) ?? points[points.length - 1];
-  const path = points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
+  const path = points.reduce((curve, point, index) => {
+    if (index === 0) return `M${point.x},${point.y}`;
+    const previous = points[index - 1];
+    const mid = (previous.x + point.x) / 2;
+    return curve + ` C${mid},${previous.y} ${mid},${point.y} ${point.x},${point.y}`;
+  }, "");
   const unit = measure === "units" ? "unités" : currencyLabel(data.currency);
   const ticks = high === low ? [0] : [high, (high + low) / 2, low];
   return <>
@@ -96,9 +102,13 @@ function SalesChart({ data, measure }: { data: Monthly; measure: Measure }) {
       <div className="db-y" aria-hidden="true">{ticks.map(t => <span key={t} style={{ top: `${y(t) / 160 * 100}%` }}>{num(t)}</span>)}</div>
       <div className="db-plot">
         <svg viewBox="0 0 544 160" preserveAspectRatio="none" role="img" aria-label={`${measures[measure]} par mois, en ${unit}`}>
+          <defs><linearGradient id={fillId} x2="0" y2="1">
+            <stop stopColor="var(--series)" stopOpacity=".24"/><stop offset="1" stopColor="var(--series)" stopOpacity="0"/>
+          </linearGradient></defs>
+          <path d={`${path} L${points[points.length - 1].x},${y(0)} L${points[0].x},${y(0)} Z`} fill={`url(#${fillId})`}/>
           {ticks.map(t => <line key={t} x1={left} x2={right} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeDasharray="3 5" />)}
-          <path d={path} fill="none" stroke="var(--accent)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-          <line x1={active.x} x2={active.x} y1={top} y2={bottom} stroke="var(--accent)" strokeOpacity=".55" strokeDasharray="3 4"/>
+          <path d={path} fill="none" stroke="var(--series)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+          <line x1={active.x} x2={active.x} y1={top} y2={bottom} stroke="var(--series)" strokeOpacity=".55" strokeDasharray="3 4"/>
         </svg>
         <span className="db-dot" style={{left:`${active.x/544*100}%`,top:`${active.y/160*100}%`}}/>
         <div className="db-chart-hits">{points.map(p => <button type="button" key={p.month} aria-label={`${p.month}, ${num(p[measure])} ${unit}`} onFocus={() => setSelected(p.month)} onPointerEnter={() => setSelected(p.month)} onClick={() => setSelected(p.month)}/>)}</div>
@@ -160,9 +170,10 @@ function LiveDashboard({ filters, setFilters }: { filters: Filters; setFilters: 
       <label>Produit<select aria-label="Produit" value={product} onChange={e => setFilters({...filters, product: e.target.value})}><option value="">Tous les produits</option>{"data" in summary && summary.data.items.map(row => <option key={row.product_id} value={row.product_id}>{row.product_id} — {row.name}</option>)}</select></label>
     </div>
     {"error" in categories && <p className="db-warning">Catégories indisponibles · {categories.error}</p>}
-    <Result value={summary}>{s => <Metrics summary={s} items={selected(s)} />}</Result>
     <div className="db-grid">
-      <section className="panel db-card"><header><div><ChartNoAxesCombined size={16}/><h2>Évolution sur 12 mois</h2></div><div className="db-switch" aria-label="Indicateur du graphique">{(Object.keys(measures) as Measure[]).map(m => <button type="button" aria-pressed={measure===m} key={m} onClick={() => setMeasure(m)}>{measures[m]}</button>)}</div></header><Result value={monthly}>{data => <SalesChart data={data} measure={measure}/>}</Result></section>
+      <section className="panel db-card"><header><div><ChartNoAxesCombined size={16}/><h2>Évolution sur 12 mois</h2></div><div className="db-switch" aria-label="Indicateur du graphique">{(Object.keys(measures) as Measure[]).map(m => <button type="button" aria-pressed={measure===m} key={m} onClick={() => setMeasure(m)}>{measures[m]}</button>)}</div></header>
+        <Result value={summary}>{s => <Metrics summary={s} items={selected(s)} />}</Result>
+        <Result value={monthly}>{data => <SalesChart data={data} measure={measure}/>}</Result></section>
       <section className="panel db-card"><header><div><CircleAlert size={16}/><h2>Alertes de stock</h2></div></header><p className="db-caption">Tous les produits, toutes catégories confondues.</p><Result value={alerts}>{data => <AlertList alerts={data}/>}</Result></section>
     </div>
     <section className="panel db-card"><header><div><Activity size={16}/><h2>Produits à surveiller</h2></div></header><p className="db-caption">Trois derniers mois comparés aux trois précédents, par baisse des ventes.</p><Result value={summary}>{s => <Watchlist summary={s} items={selected(s)} stocks={stocks}/>}</Result></section>

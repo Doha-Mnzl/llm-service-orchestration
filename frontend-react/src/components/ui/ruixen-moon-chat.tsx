@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { FormEvent } from "react";
 import {
-  Activity, ArrowDownUp, ArrowUp, ArrowUpRight, ChartNoAxesCombined,
-  ChevronDown, CornerDownLeft, Layers3, LoaderCircle, PackageSearch, Workflow,
+  Activity, ArrowDownUp, ChartNoAxesCombined,
+  ChevronDown, TrendingUp, Boxes, Search, ListChecks, Layers3, LoaderCircle, PackageSearch, Workflow,
 } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, readMode } from "../../lib/api";
 import { DecisionCard, getOrigin, rememberOrigin, type PendingAction } from "../../features/decisions";
 import { Button } from "./button";
-import { Textarea } from "./textarea";
+import { PromptInput } from "./ai-chat-input";
 import "./chat.css";
 
 interface TraceEntry {
@@ -95,6 +94,10 @@ const suggestions = [
   { icon: Layers3, label: "Ruptures et surstocks", question: "Quels produits sont en rupture ou en surstock ?" },
   { icon: ArrowDownUp, label: "Produits à retirer", question: "Quels produits dois-je retirer ce mois-ci, et par quoi les remplacer ?" },
   { icon: PackageSearch, label: "Catalogue fournisseurs", question: "Cherche des câbles dans le catalogue fournisseurs" },
+  { icon: TrendingUp, label: "Tendance des ventes", question: "Comment les ventes ont-elles évolué au cours des douze derniers mois ?" },
+  { icon: Boxes, label: "Stock disponible", question: "Quelles quantités sont disponibles dans le stock actuel ?" },
+  { icon: Search, label: "Remplacements", question: "Quels remplacements sont disponibles pour les produits en baisse ?" },
+  { icon: ListChecks, label: "Produits en baisse", question: "Quels produits ont enregistré les plus fortes baisses de ventes ?" },
 ];
 
 const traceLabels = {
@@ -121,10 +124,12 @@ function ToolTrace({ response }: { response: ChatResponse }) {
   </details>;
 }
 
-function ConversationTurn({ turn }: { turn: Turn }) {
+function ConversationTurn({ turn, latest }: { turn: Turn; latest: boolean }) {
   const { response } = turn;
   return <article className="chat-turn">
     <p className="chat-question">{turn.question}</p>
+    {latest && <div className="chat-signal" aria-hidden="true"
+      data-state={turn.error ? "error" : response?.status ?? "pending"} />}
     {turn.error ? <p className="notice" role="alert">{turn.error}</p>
       : !response ? <p className="chat-loading" role="status"><LoaderCircle size={17} />Analyse en cours…</p>
       : <div className="chat-answer">
@@ -143,39 +148,8 @@ function ConversationTurn({ turn }: { turn: Turn }) {
 }
 
 function Composer({ onSend, pending }: { onSend: (question: string) => void; pending: boolean }) {
-  const [draft, setDraft] = useState("");
-  const input = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    if (!input.current) return;
-    input.current.style.height = "48px";
-    input.current.style.height = Math.min(150, Math.max(48, input.current.scrollHeight)) + "px";
-  }, [draft]);
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (pending || !draft.trim()) return;
-    onSend(draft);
-    setDraft("");
-    input.current?.focus();
-  }
-
-  return <form className="chat-composer" onSubmit={submit}>
-    <Textarea ref={input} rows={1} maxLength={1000} aria-label="Votre question" placeholder="Posez une question sur votre activité…"
-      value={draft} onChange={event => setDraft(event.target.value)}
-      onKeyDown={event => {
-        if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-          event.preventDefault();
-          event.currentTarget.form?.requestSubmit();
-        }
-      }} />
-    <div className="chat-composer-footer">
-      <span><CornerDownLeft size={14} aria-hidden="true" /> Entrée pour envoyer</span>
-      <Button type="submit" size="icon" className="chat-send" disabled={pending || !draft.trim()} aria-label="Envoyer" title="Envoyer">
-        {pending ? <LoaderCircle size={18} /> : <ArrowUp size={18} />}
-      </Button>
-    </div>
-  </form>;
+  return <PromptInput onSubmit={onSend} pending={pending} maxLength={1000}
+    models={[]} efforts={[]} maxAttachments={0} placeholder="Posez une question sur votre activité…" />;
 }
 
 export default function RuixenMoonChat() {
@@ -202,26 +176,28 @@ export default function RuixenMoonChat() {
   return <div className={`chat-page ${hasConversation ? "chat-active" : "chat-welcome"}`}>
     {mode === true && <p className="notice chat-mode" role="status">Mode simulé · Les réponses utilisent des données fictives. Les décisions restent simulées.</p>}
     {!hasConversation ? <>
-      <section className="chat-hero" aria-labelledby="chat-title">
-        <div className="chat-hero-body">
-
-          <h1 id="chat-title">Que souhaitez‑vous analyser&nbsp;?</h1>
-          <p>Interrogez vos ventes, vos stocks et votre catalogue.</p>
+      <section className="moon-stage relative flex w-full flex-col items-center bg-cover bg-fixed bg-center" aria-labelledby="chat-title">
+        <div className="flex w-full flex-1 flex-col items-center justify-center px-3 text-center">
+          <h1 className="text-4xl font-semibold text-white drop-shadow-sm" id="chat-title">Assistant SmartRetail</h1>
+          <p className="mt-2 text-neutral-200">Interrogez vos ventes, vos stocks et votre catalogue.</p>
         </div>
+        <div className="mb-[20vh] w-full max-w-3xl">
+          <Composer onSend={send} pending={busy} />
+          <div className="moon-prompts mt-6 flex flex-wrap items-center justify-center gap-3" role="group" aria-label="Suggestions métier">
+            {suggestions.map(({ icon: Icon, label, question }) =>
+              <Button type="button" variant="outline" key={label} title={question} onClick={() => send(question)}>
+                <Icon size={15} aria-hidden="true" />{label}
+              </Button>)}
+          </div>
+        </div>
+        <small className="absolute bottom-2 right-3 rounded bg-black/60 px-2 py-1 text-xs text-neutral-300" role="status">
+          {mode === undefined ? "Vérification…" : mode === null ? "Mode inconnu" : mode ? "Mode simulé" : "Services réels"}
+        </small>
       </section>
-      <div className="chat-start">
-        <div className="chat-context"><Activity size={16} aria-hidden="true" /> <span className="chat-origin">{mode === undefined ? "Vérification…" : mode === null ? "Mode inconnu" : mode ? "Mode simulé" : "Services réels"}</span></div>
-        <Composer onSend={send} pending={busy} />
-        <h2>Suggestions métier</h2>
-        <div className="chat-suggestions">{suggestions.map(({ icon: Icon, label, question }) =>
-          <button type="button" key={label} onClick={() => send(question)} className="chat-suggestion">
-            <Icon size={18} strokeWidth={1.6} aria-hidden="true" /><span><strong>{label}</strong><small>{question}</small></span><ArrowUpRight size={14} aria-hidden="true" />
-          </button>)}</div>
-      </div>
     </> : <div className="chat-thread">
       <h1>Assistant commercial</h1>
       <div className="chat-transcript" aria-label="Conversation">
-        {conversation.map(turn => <ConversationTurn key={turn.id} turn={turn} />)}
+        {conversation.map((turn, i) => <ConversationTurn key={turn.id} turn={turn} latest={i === conversation.length - 1} />)}
       </div>
       <div className="chat-end" ref={latest}><Composer onSend={send} pending={busy} /></div>
     </div>}
